@@ -1,0 +1,7 @@
+@import "tailwindcss";
+
+body {
+  background: #f4f6f8;
+  color: #162437;
+  font-family: system-ui, sans-serif;
+}

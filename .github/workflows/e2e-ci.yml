@@ -1,0 +1,52 @@
+name: Integration smoke test
+on:
+  push:
+    branches: [main]
+    paths: [frontend/**, backend/**, .github/workflows/e2e-ci.yml]
+  pull_request:
+    branches: [main]
+    paths: [frontend/**, backend/**, .github/workflows/e2e-ci.yml]
+  workflow_dispatch:
+    inputs:
+      frontend_url:
+        description: "Deployed HTTPS frontend URL to test"
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-python@v6
+        if: github.event_name != 'workflow_dispatch'
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - if: github.event_name != 'workflow_dispatch'
+        run: python -m pip install -r ../backend/requirements.txt
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - if: github.event_name != 'workflow_dispatch'
+        run: npm run build
+      - run: npm run test:e2e
+        env:
+          SMOKE_FRONTEND_URL: ${{ inputs.frontend_url }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-smoke-report
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
