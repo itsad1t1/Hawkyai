@@ -3,9 +3,9 @@ import { expect, test } from "@playwright/test";
 test("the browser reaches FastAPI through the frontend route", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/smoke");
   await expect(
-    page.getByRole("heading", { name: "Breltz Return Intelligence" }),
+    page.getByRole("heading", { name: "Hawky Return Intelligence" }),
   ).toBeVisible();
   const response = page.waitForResponse(
     (result) => new URL(result.url()).pathname === "/api/connection",

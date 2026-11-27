@@ -1,9 +1,7 @@
 # Project status
 
-Phase 1 contains one temporary Next.js page, one FastAPI health endpoint, and a Next.js forwarding route. GitHub Actions runs checks on pushes and pull requests to main. The Playwright workflow also accepts a deployed frontend origin.
+Phase 2 is ready for customer workspace review. Hawky Return Intelligence provides seven workspace pages for Breltz Bags. The UI reads typed fixtures and includes a mock assistant, a browser-local decision workflow, and a what-if scenario.
 
-Local verification passed with Node.js 24.14.0, Next.js 16.4.6, Python 3.12.14, and FastAPI 0.165.0. ESLint, TypeScript, the Next.js production build, and Ruff passed. Vitest passed two component tests, Pytest passed two contract tests, and Playwright passed the browser-to-FastAPI smoke test against the production build.
+The application root opens Overview. Phase 1’s smoke page is available at `/smoke` and still verifies the real Next.js-to-FastAPI health request. Vercel hosted connectivity passed during Phase 1. The Vercel Git integration was still pending when Phase 2 began.
 
-The local Vercel CLI and browser session require sign-in. The hosted check requires two Git-connected projects. See [deployment](DEPLOYMENT.md).
-
-The next phase is the production UI on typed fixtures, after the user verifies the smoke pipeline.
+User review is the next gate. Backend business services and live AI are scheduled after frontend validation.

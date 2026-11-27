@@ -1,6 +1,6 @@
-# Breltz Return Intelligence
+# Hawky Return Intelligence
 
-Phase 1 is a smoke pipeline for an evidence-backed return analysis product. The one-page Next.js UI checks a real FastAPI server through a same-origin forwarding route. The API returns fixed synthetic service metadata.
+Hawky Return Intelligence is a return-analysis workspace for Breltz Bags. The mock UI covers Overview, Returns, Creatives, Investigations, Actions, Experiments, and Sources. It includes a fixture-based assistant, demo personas, browser-local approvals, and an interactive scenario.
 
 - `frontend/` contains Next.js, strict TypeScript, Tailwind, and browser tests.
 - `backend/` contains FastAPI, Python 3.12 dependency locks, and contract tests.
@@ -27,7 +27,7 @@ npm ci
 npm run dev
 ```
 
-Open [the smoke page](http://localhost:3000) and select **Test connection**. Expect **Backend: connected · v0.1.0**. Stop the API and click again to see **Backend: unavailable**. Restart it and retry to verify recovery. The direct [API](http://127.0.0.1:8000/api/v1/health) and [OpenAPI docs](http://127.0.0.1:8000/docs) are also available.
+Open [the workspace](http://localhost:3000/overview) to review the UI. Open [the smoke page](http://localhost:3000/smoke) and select **Test connection**. Expect **Backend: connected · v0.1.0**. Stop the API and click again to see **Backend: unavailable**. Restart it and retry to verify recovery. The direct [API](http://127.0.0.1:8000/api/v1/health) and [OpenAPI docs](http://127.0.0.1:8000/docs) are also available.
 
 ## Verify changes
 
