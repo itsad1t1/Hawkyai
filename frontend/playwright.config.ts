@@ -1,7 +1,7 @@
 import { defineConfig } from "@playwright/test";
 import { resolve } from "node:path";
 
-const origin = process.env.SMOKE_FRONTEND_URL;
+const origin = process.env.SMOKE_FRONTEND_URL?.trim() || undefined;
 const backend = "http://127.0.0.1:8000";
 
 export default defineConfig({
