@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("navigates the seven-page workspace and uses mock controls", async ({
+test("navigates the eight-page workspace and uses mock controls", async ({
   page,
 }) => {
   await page.goto("/");
@@ -8,15 +8,30 @@ test("navigates the seven-page workspace and uses mock controls", async ({
   await expect(
     page.getByRole("link", { name: "Hawky Return Intelligence overview" }),
   ).toBeVisible();
+  const overview = page.locator("main");
+  await expect(
+    overview.getByText("20.9%", { exact: true }).first(),
+  ).toBeVisible();
+  await expect(
+    overview.getByRole("heading", { name: "Overall return trend" }),
+  ).toBeVisible();
+  await expect(
+    overview.getByRole("row", { name: /Self website/ }),
+  ).toBeVisible();
   await page.getByLabel("Reporting period").selectOption("Jul 2026");
   await expect(page.getByText("₹23.10L")).toBeVisible();
   const nav = page.getByRole("navigation", { name: "Workspace" });
+  await expect(nav.getByRole("link").first()).toHaveText("Intelligence Agent");
+  await expect(page.getByLabel("Demo persona")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Ask assistant" })).toHaveCount(
+    0,
+  );
   for (const label of [
     "Returns",
     "Creatives",
     "Investigations",
     "Actions",
-    "Experiments",
+    "Simulation",
     "Sources",
   ]) {
     await nav.getByRole("link", { name: label, exact: true }).click();
@@ -24,7 +39,30 @@ test("navigates the seven-page workspace and uses mock controls", async ({
       page.getByRole("heading", { name: label, exact: true }),
     ).toBeVisible();
   }
-  await page.getByRole("button", { name: "Ask assistant" }).click();
+  await nav.getByRole("link", { name: "Returns" }).click();
+  const returns = page.locator("main");
+  await expect(
+    returns.getByText("459 of 2,200 orders across all channels"),
+  ).toBeVisible();
+  await expect(
+    returns.getByRole("heading", { name: "Website return reasons" }),
+  ).toBeVisible();
+  await expect(
+    returns.getByText("Return to origin", { exact: true }),
+  ).toBeVisible();
+  await nav.getByRole("link", { name: "Intelligence Agent" }).click();
+  await expect(
+    page.getByRole("heading", { name: /Myntra has the highest/ }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "New conversation" }).click();
+  await page
+    .getByRole("textbox", { name: "Question" })
+    .fill("How complete is attribution?");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(
+    page.getByText(/Shopify source attribution is 40%/),
+  ).toBeVisible();
+  await page.reload();
   await page
     .getByRole("button", { name: "How complete is attribution?" })
     .click();
@@ -47,16 +85,55 @@ test("keeps demo decisions after a reload and fits mobile navigation", async ({
   await page.getByRole("button", { name: "Open navigation" }).click();
   await page
     .getByRole("navigation", { name: "Workspace" })
-    .getByRole("link", { name: "Experiments" })
+    .getByRole("link", { name: "Simulation" })
     .click();
-  await expect(
-    page.getByRole("heading", { name: "Experiments" }),
-  ).toBeVisible();
-  const slider = page.getByRole("slider");
+  await expect(page.getByRole("heading", { name: "Simulation" })).toBeVisible();
+  const slider = page.getByRole("slider", {
+    name: "Simulated return rate after action (%) slider",
+  });
   await slider.focus();
   await slider.press("Home");
-  await expect(page.getByText("Below 12%", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Return-rate target met", { exact: true }),
+  ).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390,
   );
+});
+
+test("calculates and resets the reference scenario and loads channel fixtures", async ({
+  page,
+}) => {
+  await page.goto("/experiments");
+  await expect(page).toHaveURL(/\/simulation$/);
+  await expect(page.getByText("₹55,770", { exact: true })).toBeVisible();
+  await expect(page.getByText("13.5 pp", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Advanced assumptions" }).click();
+  await page.getByLabel("Rollout coverage").fill("50");
+  await page.getByLabel("Average net refund override").fill("2000");
+  await page.getByLabel("Low scenario return rate").fill("5");
+  await expect(
+    page.getByText("Low assumptions", { exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Back to simulation" }).click();
+  await expect(
+    page.getByText("Return-rate target missed", { exact: true }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Reset simulation" }).click();
+  await expect(page.getByText("₹55,770", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Load fixture baseline" }).click();
+  await expect(
+    page.getByRole("spinbutton", { name: "Delivered orders" }),
+  ).toHaveValue("2200");
+  await expect(
+    page.getByRole("spinbutton", { name: "Baseline return rate (%)" }),
+  ).toHaveValue("20.9");
+  await expect(page.getByText("459", { exact: true })).toBeVisible();
+  await page.getByLabel("Sales channel").selectOption("Shopify");
+  await page.getByRole("button", { name: "Load fixture baseline" }).click();
+  await expect(
+    page.getByRole("spinbutton", { name: "Delivered orders" }),
+  ).toHaveValue("1250");
 });

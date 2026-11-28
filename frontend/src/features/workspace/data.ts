@@ -1,10 +1,11 @@
 export const sections = [
+  { id: "intelligence-agent", label: "Intelligence Agent" },
   { id: "overview", label: "Overview" },
   { id: "returns", label: "Returns" },
   { id: "creatives", label: "Creatives" },
   { id: "investigations", label: "Investigations" },
   { id: "actions", label: "Actions" },
-  { id: "experiments", label: "Experiments" },
+  { id: "simulation", label: "Simulation" },
   { id: "sources", label: "Sources" },
 ] as const;
 
@@ -28,22 +29,26 @@ const channels = {
   Array<{ name: Channel; orders: number; returns: number }>
 >;
 
+export const periods = ["Jul 2026", "Aug 2026"] as const;
+
+export function channelLabel(channel: Channel) {
+  return channel === "Shopify" ? "Self website" : channel;
+}
+
 export function getOverview(period: Period) {
-  return period === "Aug 2026"
-    ? {
-        revenue: "₹24.80L",
-        margin: "9.0%",
-        leakage: "₹5.42L",
-        channels: channels[period],
-        trend: [25.4, 24.8, 25.1, 23.4, 23.1, 21.5],
-      }
-    : {
-        revenue: "₹23.10L",
-        margin: "9.6%",
-        leakage: "₹5.58L",
-        channels: channels[period],
-        trend: [26.1, 25.4, 24.8, 25.1, 23.4, 23.1],
-      };
+  const rows = channels[period];
+  const totals = rows.reduce(
+    (total, row) => ({
+      orders: total.orders + row.orders,
+      returns: total.returns + row.returns,
+    }),
+    { orders: 0, returns: 0 },
+  );
+  const website =
+    period === "Aug 2026"
+      ? { revenue: "₹24.80L", refunds: "₹5.42L" }
+      : { revenue: "₹23.10L", refunds: "₹5.58L" };
+  return { channels: rows, totals, website };
 }
 
 export function rate(returns: number, orders: number) {
@@ -137,13 +142,16 @@ export const findings = [
     title: "Laptop-fit claim exceeds the product spec",
     priority: "High",
     owner: "Growth",
-    scope: "Commuter 28L · CM28-BLK · Shopify · Paid social",
+    scope: "Commuter 28L · CM28-BLK · Self website · Paid social",
     counts: "34 of 106 attributed orders returned (32.1%).",
     exposure: "₹78,200 gross refund exposure in the creative cohort",
     roas: "3.2× retained ROAS",
     coverage: "40% website attribution coverage · Moderate evidence",
     cause:
       "The 16-inch claim may set an expectation the approved 15.6-inch sleeve cannot meet.",
+    observed: [
+      "The ad claims 16-inch fit. The approved sleeve specification is 15.6 inches.",
+    ],
     records: [
       "CR-041 · Creative claims 16-inch laptop fit",
       "SPEC-CM28 · Approved sleeve fit is 15.6 inches",
@@ -158,13 +166,16 @@ export const findings = [
     title: "Creator packing demo may overstate capacity",
     priority: "Medium",
     owner: "Creative",
-    scope: "Commuter 28L · CM28-OLV · Shopify · Creator traffic",
+    scope: "Commuter 28L · CM28-OLV · Self website · Creator traffic",
     counts: "23 of 80 attributed orders returned (28.8%).",
     exposure: "₹48,300 gross refund exposure in the creative cohort",
     roas: "2.9× retained ROAS",
     coverage: "40% website attribution coverage · Moderate evidence",
     cause:
       "The packing sequence may imply more usable capacity than the 28L bag provides.",
+    observed: [
+      "The approved capacity is 28L. A support ticket describes less room than expected.",
+    ],
     records: [
       "CR-052 · Riya’s packing demo",
       "SPEC-CM28 · Rated capacity is 28L",
@@ -186,6 +197,9 @@ export const findings = [
     coverage: "Aggregate channel export · Limited evidence",
     cause:
       "The older listing could misstate the current product capacity. Aggregate returns cannot identify the listing’s contribution.",
+    observed: [
+      "The listing snapshot says 30L. The current approved model is 28L.",
+    ],
     records: [
       "MYN-L30 · Listing states 30L",
       "SPEC-CM28 · Current version is 28L",
@@ -196,14 +210,6 @@ export const findings = [
       "Verify listing specifications and monitor channel returns after updates.",
   },
 ];
-
-export const personas = [
-  "Sneha · Head of Growth",
-  "Aditya · CEO",
-  "Farhan · Operations",
-  "Pooja · Customer Experience",
-  "Product team",
-] as const;
 
 export const sources = [
   {
@@ -244,15 +250,15 @@ export const sources = [
   },
 ];
 
-export function answerQuestion(question: string, section: Section) {
+export function answerQuestion(question: string) {
   const text = question.toLowerCase();
   if (/source|coverage|attribut/.test(text))
     return "Shopify source attribution is 40% in the demo. Amazon and Myntra use aggregate reports. See Sources for coverage and limitations.";
   if (/roas|creative|ads/.test(text))
     return "Fits your workday shows 4.8× gross ROAS and 3.2× retained ROAS in the attributed mock cohort. Everyday carry retains 3.3×. See Creatives for cohort counts and claim details.";
+  if (/simulation|experiment|scenario|saving/.test(text))
+    return "Simulation estimates how a change in return rate affects returns and pickup costs. Open Simulation to enter your assumptions.";
   if (/return|laptop|fit|main|why/.test(text))
     return "Laptop fit leads the August Shopify fixture with 88 returns. The 16-inch ad claim exceeds the approved 15.6-inch spec. This is a hypothesis, and incomplete attribution limits confidence.";
-  if (section === "experiments" || /experiment|scenario|saving/.test(text))
-    return "The experiment models avoided returns and pickup savings at ₹160 each. These estimates depend on the selected return-rate assumption.";
   return "This demo has fixture answers about return reasons, creative ROAS, attribution, and scenarios. Try one of the suggested questions.";
 }

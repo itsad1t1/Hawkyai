@@ -1,6 +1,6 @@
 # Hawky Return Intelligence
 
-Hawky Return Intelligence is a return-analysis workspace for Breltz Bags. The mock UI covers Overview, Returns, Creatives, Investigations, Actions, Experiments, and Sources. It includes a fixture-based assistant, demo personas, browser-local approvals, and an interactive scenario.
+Hawky Return Intelligence is a return-analysis workspace for Breltz Bags. The mock UI covers Intelligence Agent, Overview, Returns, Creatives, Investigations, Actions, Simulation, and Sources. It includes fixture-based conversations, browser-local approvals, and editable what-if scenarios.
 
 - `frontend/` contains Next.js, strict TypeScript, Tailwind, and browser tests.
 - `backend/` contains FastAPI, Python 3.12 dependency locks, and contract tests.

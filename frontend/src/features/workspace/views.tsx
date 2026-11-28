@@ -5,26 +5,26 @@ import Link from "next/link";
 import {
   ArrowRight,
   CalendarDays,
-  ChartNoAxesCombined,
   Check,
   Film,
   Layers3,
   ShieldCheck,
 } from "lucide-react";
 import {
-  Area,
-  AreaChart,
+  Line,
+  LineChart,
   CartesianGrid,
-  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
 import {
+  channelLabel,
   creatives,
   findings,
   getOverview,
+  periods,
   products,
   rate,
   reasons,
@@ -33,28 +33,38 @@ import {
 } from "./data";
 import { Card, Heading, Metric, Table, Tag } from "./primitives";
 
-const amount = new Intl.NumberFormat("en-IN", {
-  style: "currency",
-  currency: "INR",
-  maximumFractionDigits: 0,
-});
+const returnSeries = [
+  { name: "Overall", color: "#d55034" },
+  { name: "Self website", color: "#7152ad" },
+  { name: "Amazon", color: "#226fa6" },
+  { name: "Myntra", color: "#30825d" },
+];
+
+const formatCount = (value: number) => value.toLocaleString("en-IN");
+const augustTotals = getOverview("Aug 2026").totals;
 
 export function Overview() {
   const [period, setPeriod] = useState<Period>("Aug 2026");
-  const data = getOverview(period);
-  const shopify = data.channels[0];
-  const trend = data.trend.map((value, index) => ({
-    reading: `W${index + 1}`,
-    value,
-  }));
-  const current = Number(rate(shopify.returns, shopify.orders));
-  const returnChange = (current - data.trend.at(-2)!).toFixed(1);
+  const { channels, totals, website } = getOverview(period);
+  const trend = periods.map((reading) => {
+    const month = getOverview(reading);
+    return {
+      reading,
+      Overall: Number(rate(month.totals.returns, month.totals.orders)),
+      ...Object.fromEntries(
+        month.channels.map((channel) => [
+          channelLabel(channel.name),
+          Number(rate(channel.returns, channel.orders)),
+        ]),
+      ),
+    };
+  });
 
   return (
     <>
       <Heading
         title="Overview"
-        description="Track what’s coming back, what it costs, and where to act first."
+        description="Returns and commercial impact across every available sales channel."
         actions={
           <label className="period">
             <CalendarDays size={16} />
@@ -63,135 +73,124 @@ export function Overview() {
               value={period}
               onChange={(event) => setPeriod(event.target.value as Period)}
             >
-              <option>Aug 2026</option>
-              <option>Jul 2026</option>
+              {periods.map((month) => (
+                <option key={month}>{month}</option>
+              ))}
             </select>
           </label>
         }
       />
-      <section className="brief">
-        <div>
-          <div className="brief-label">
-            <ChartNoAxesCombined size={17} /> Priority investigation · August
-            fixture
-          </div>
-          <h2>Start with the Commuter 28L laptop-fit claim.</h2>
-          <p>
-            The creative advertises 16-inch compatibility. The approved spec is
-            15.6 inches.
-          </p>
-        </div>
-        <Link href="/investigations#fit" className="primary-button">
-          View investigation <ArrowRight size={16} />
-        </Link>
-      </section>
       <div className="metrics">
         <Metric
-          label="Website return rate"
-          value={`${current.toFixed(1)}%`}
-          note={`${returnChange} pp vs prior reading`}
-          tone="good"
+          label="Total return rate"
+          value={`${rate(totals.returns, totals.orders)}%`}
+          note={`${formatCount(totals.returns)} of ${formatCount(totals.orders)} eligible orders`}
         />
         <Metric
-          label="Revenue leakage"
-          value={data.leakage}
-          note="Website refund exposure"
+          label="Eligible orders"
+          value={formatCount(totals.orders)}
+          note={`Across ${channels.length} sales channels`}
         />
         <Metric
-          label="Contribution margin"
-          value={data.margin}
-          note="18% target"
+          label="Returned orders"
+          value={formatCount(totals.returns)}
+          note="Customer-initiated returns"
         />
         <Metric
-          label="Gross website revenue"
-          value={data.revenue}
-          note={`${shopify.orders.toLocaleString("en-IN")} Shopify orders`}
+          label="Net revenue and margin"
+          value="Unavailable"
+          note="Marketplace financials are missing"
         />
       </div>
       <div className="split">
         <Card
-          title="Website return trend"
-          description="Six synthetic readings ending in the selected period"
+          title="Overall return trend"
+          description="The combined rate is weighted by eligible orders."
         >
           <div className="trend-key">
-            <i /> Return rate <span>·</span> <i className="goal-key" /> 12%
-            target threshold
+            {returnSeries.map(({ name, color }) => (
+              <span key={name}>
+                <i style={{ background: color }} /> {name}
+              </span>
+            ))}
           </div>
-          <div
-            className="chart"
-            role="img"
-            aria-label={`Website return rate: ${data.trend.join(", ")} percent. Target below 12 percent.`}
-          >
+          <div className="chart">
             <ResponsiveContainer
               width="100%"
               height="100%"
               minWidth={0}
               initialDimension={{ width: 400, height: 215 }}
             >
-              <AreaChart
+              <LineChart
                 data={trend}
-                margin={{ top: 10, right: 15, bottom: 0, left: -10 }}
+                margin={{ top: 10, right: 25, bottom: 0, left: -10 }}
               >
-                <defs>
-                  <linearGradient id="warm-area" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#f06a49" stopOpacity={0.23} />
-                    <stop
-                      offset="100%"
-                      stopColor="#f06a49"
-                      stopOpacity={0.01}
-                    />
-                  </linearGradient>
-                </defs>
                 <CartesianGrid vertical={false} stroke="#ece5dc" />
-                <XAxis
-                  dataKey="reading"
-                  tickLine={false}
-                  axisLine={false}
-                  tick={{ fontSize: 11, fill: "#6a6158" }}
-                />
+                <XAxis dataKey="reading" tickLine={false} axisLine={false} />
                 <YAxis
-                  domain={[0, 30]}
+                  domain={[0, 40]}
                   tickLine={false}
                   axisLine={false}
-                  tick={{ fontSize: 11, fill: "#6a6158" }}
                   tickFormatter={(value) => `${value}%`}
                 />
-                <Tooltip formatter={(value) => [`${value}%`, "Return rate"]} />
-                <ReferenceLine y={12} stroke="#82766c" strokeDasharray="4 4" />
-                <Area
-                  type="monotone"
-                  dataKey="value"
-                  stroke="#d55034"
-                  strokeWidth={2.5}
-                  fill="url(#warm-area)"
-                  isAnimationActive={false}
-                  dot={{ r: 3, fill: "#d55034", strokeWidth: 0 }}
-                />
-              </AreaChart>
+                <Tooltip formatter={(value) => `${value}%`} />
+                {returnSeries.map(({ name, color }) => (
+                  <Line
+                    key={name}
+                    dataKey={name}
+                    stroke={color}
+                    strokeWidth={name === "Overall" ? 3 : 2}
+                    isAnimationActive={false}
+                  />
+                ))}
+              </LineChart>
             </ResponsiveContainer>
           </div>
+          <details>
+            <summary>View trend data</summary>
+            <Table
+              caption="Monthly return rates"
+              headers={["Period", ...returnSeries.map(({ name }) => name)]}
+            >
+              {periods.map((month) => {
+                const { totals, channels } = getOverview(month);
+                return (
+                  <tr key={month}>
+                    <th scope="row">{month}</th>
+                    <td>{rate(totals.returns, totals.orders)}%</td>
+                    {channels.map((channel) => (
+                      <td key={channel.name}>
+                        {rate(channel.returns, channel.orders)}%
+                      </td>
+                    ))}
+                  </tr>
+                );
+              })}
+            </Table>
+          </details>
         </Card>
         <Card
           title="Channel comparison"
-          description="Customer-initiated returns"
+          description={`${period} · customer-initiated returns per eligible order`}
         >
           <div className="channel-list">
-            {data.channels.map((item) => {
+            {channels.map((item) => {
+              const label = channelLabel(item.name);
               const value = rate(item.returns, item.orders);
               return (
                 <div className="channel" key={item.name}>
                   <div>
-                    <strong>{item.name}</strong>
+                    <strong>{label}</strong>
                     <strong>{value}%</strong>
                   </div>
                   <progress
                     value={Number(value)}
-                    max={40}
-                    aria-label={`${item.name} return rate`}
+                    max={100}
+                    aria-label={`${label} return rate`}
                   />
                   <small>
-                    {item.returns} returns /{" "}
-                    {item.orders.toLocaleString("en-IN")} orders
+                    {formatCount(item.returns)} returns /{" "}
+                    {formatCount(item.orders)} orders
                   </small>
                 </div>
               );
@@ -199,40 +198,54 @@ export function Overview() {
           </div>
         </Card>
       </div>
-      <div className="split">
-        <Card
-          title="Quarter targets"
-          description="Website return rate and contribution margin"
+      <Card
+        title="Channel source metrics"
+        description="Order and return totals cover all three sources. Financial coverage is limited to the Self website."
+      >
+        <Table
+          caption={`Sales channel metrics for ${period}`}
+          headers={[
+            "Sales channel",
+            "Eligible orders",
+            "Returns",
+            "Return rate",
+            "Gross sales",
+            "Reported refunds",
+          ]}
         >
-          <div className="target-row">
-            <span>Website return rate</span>
-            <strong>
-              {current.toFixed(1)}% <small>/ &lt;12%</small>
-            </strong>
-          </div>
-          <div className="target-row">
-            <span>Contribution margin</span>
-            <strong>
-              {data.margin} <small>/ 18%</small>
-            </strong>
-          </div>
-        </Card>
-        <Card
-          title="Other findings"
-          description="August investigation fixtures"
-        >
-          {findings.slice(1).map((finding) => (
-            <Link
-              key={finding.id}
-              className="finding-link"
-              href={`/investigations#${finding.id}`}
-            >
-              <span>{finding.title}</span>
-              <ArrowRight size={16} />
-            </Link>
+          {channels.map((channel) => (
+            <tr key={channel.name}>
+              <th scope="row">
+                {channelLabel(channel.name)}
+                {channel.name === "Shopify" && (
+                  <small className="source-label">Shopify storefront</small>
+                )}
+              </th>
+              <td>{formatCount(channel.orders)}</td>
+              <td>{formatCount(channel.returns)}</td>
+              <td>{rate(channel.returns, channel.orders)}%</td>
+              <td>
+                {channel.name === "Shopify" ? website.revenue : "Unavailable"}
+              </td>
+              <td>
+                {channel.name === "Shopify" ? website.refunds : "Unavailable"}
+              </td>
+            </tr>
           ))}
-        </Card>
-      </div>
+          <tr>
+            <th scope="row">All channels</th>
+            <td>{formatCount(totals.orders)}</td>
+            <td>{formatCount(totals.returns)}</td>
+            <td>{rate(totals.returns, totals.orders)}%</td>
+            <td>Incomplete coverage</td>
+            <td>Incomplete coverage</td>
+          </tr>
+        </Table>
+      </Card>
+      <p className="muted">
+        Support, ads, and quality-control fixtures provide evidence alongside
+        the sales metrics.
+      </p>
     </>
   );
 }
@@ -251,9 +264,9 @@ export function Returns() {
       />
       <div className="metrics">
         <Metric
-          label="Website return rate"
-          value="21.5%"
-          note="269 of 1,250 Shopify orders"
+          label="Total return rate"
+          value={`${rate(augustTotals.returns, augustTotals.orders)}%`}
+          note={`${formatCount(augustTotals.returns)} of ${formatCount(augustTotals.orders)} orders across all channels`}
         />
         <Metric
           label="Return to origin"
@@ -509,17 +522,21 @@ export function Investigations() {
             </Tag>
           </header>
           <div className="report-evidence">
-            <div>
-              <h3>Observed in the fixture</h3>
-              <p>{finding.counts}</p>
-              <p>{finding.exposure}</p>
-              <p>{finding.roas}</p>
-            </div>
-            <div>
-              <h3>Working hypothesis</h3>
-              <p>{finding.cause}</p>
-              <p>{finding.coverage}</p>
-            </div>
+            <h3>Observed in the fixture</h3>
+            <ul>
+              {[
+                finding.counts,
+                ...finding.observed,
+                finding.exposure,
+                finding.roas,
+              ].map((fact) => (
+                <li key={fact}>{fact}</li>
+              ))}
+            </ul>
+            <p className="report-hypothesis">
+              <strong>Working hypothesis</strong> {finding.cause}
+            </p>
+            <p className="muted">{finding.coverage}</p>
           </div>
           <details>
             <summary>Supporting records</summary>
@@ -658,106 +675,6 @@ export function Actions() {
           </div>
         </article>
       ))}
-    </>
-  );
-}
-
-export function Experiments() {
-  const [target, setTarget] = useState(12);
-  const orders = 1250;
-  const baseline = 269;
-  const avoided = Math.max(0, baseline - Math.round((orders * target) / 100));
-  const pickup = avoided * 160;
-  const retained = avoided * 2150;
-  const margin = ((223200 + pickup + retained * 0.3) / 2480000) * 100;
-  return (
-    <>
-      <Heading
-        title="Experiments"
-        description="Change an assumption to estimate the impact of fewer website returns."
-        actions={<Tag>What-if simulation</Tag>}
-      />
-      <Card
-        title="Website return-rate scenario"
-        description="August fixture baseline: 269 returns across 1,250 Shopify orders (21.5%)"
-      >
-        <label className="slider-label" htmlFor="return-rate">
-          Scenario return rate <strong>{target}%</strong>
-        </label>
-        <input
-          className="slider"
-          id="return-rate"
-          type="range"
-          min={5}
-          max={21}
-          value={target}
-          onChange={(event) => setTarget(Number(event.target.value))}
-        />
-        <div className="slider-bounds">
-          <span>5%</span>
-          <span>21%</span>
-        </div>
-        <div className="target-row">
-          <span>Business target</span>
-          <Tag tone={target < 12 ? "good" : "neutral"}>
-            {target < 12 ? "Below 12%" : "Target is below 12%"}
-          </Tag>
-        </div>
-      </Card>
-      <div className="metrics" aria-live="polite">
-        <Metric
-          label="Avoided returns"
-          value={String(avoided)}
-          note="Against fixture baseline"
-        />
-        <Metric
-          label="Pickup savings"
-          value={amount.format(pickup)}
-          note="₹160 per avoided pickup"
-        />
-        <Metric
-          label="Revenue retained"
-          value={amount.format(retained)}
-          note="₹2,150 per avoided refund"
-        />
-        <Metric
-          label="Scenario contribution margin"
-          value={`${margin.toFixed(1)}%`}
-          note="18% target"
-        />
-      </div>
-      <Card
-        title="Corrected-creative comparison"
-        description="Two illustrative cohorts of 200 attributed orders each"
-      >
-        <Table
-          headers={["Cohort", "Returned orders", "Return rate"]}
-          caption="Simulated creative cohorts"
-        >
-          <tr>
-            <th scope="row">Historical creative fixture</th>
-            <td>64 / 200</td>
-            <td>32.0%</td>
-          </tr>
-          <tr>
-            <th scope="row">Corrected 15.6-inch claim scenario</th>
-            <td>44 / 200</td>
-            <td>22.0%</td>
-          </tr>
-        </Table>
-        <p className="muted">
-          The simulated 10-point difference illustrates what a future comparison
-          could measure. No live experiment was run.
-        </p>
-      </Card>
-      <Card title="Simulation assumptions">
-        <p className="muted">
-          The model holds orders and gross website revenue at ₹24.80L. It
-          applies a 30% contribution rate to retained revenue and adds pickup
-          savings to the ₹2.23L baseline contribution. Results are scenario
-          estimates.
-        </p>
-      </Card>
     </>
   );
 }

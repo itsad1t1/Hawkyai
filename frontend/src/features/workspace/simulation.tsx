@@ -1,0 +1,603 @@
+"use client";
+
+import { useState } from "react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
+import {
+  channelLabel,
+  getOverview,
+  periods,
+  products,
+  rate,
+  reasons,
+  type Channel,
+  type Period,
+} from "./data";
+import { Card, Heading, Metric, Tag } from "./primitives";
+import {
+  calculateScenario,
+  initialScenario,
+  type NumericInputs,
+} from "./simulation-model";
+
+const amount = new Intl.NumberFormat("en-IN", {
+  style: "currency",
+  currency: "INR",
+  maximumFractionDigits: 0,
+});
+const count = new Intl.NumberFormat("en-IN");
+const percent = (value: number) => value.toFixed(1) + "%";
+const available = (
+  value: number | undefined,
+  formatter: (value: number) => string = amount.format,
+) => (value === undefined ? "Unavailable" : formatter(value));
+
+const initialScope = {
+  name: "",
+  period: "Aug 2026" as Period,
+  channel: "all" as Channel | "all",
+  sku: "",
+  segment: "",
+  reason: "",
+};
+const pickupKeys = {
+  Shopify: "shopifyPickup",
+  Amazon: "amazonPickup",
+  Myntra: "myntraPickup",
+} as const;
+
+type Field = {
+  key: keyof NumericInputs;
+  label: string;
+  min?: number;
+  max?: number;
+  step?: number;
+  slider?: number;
+};
+
+const coreFields: Field[] = [
+  {
+    key: "orders",
+    label: "Delivered orders",
+    min: 1,
+    max: 100000000,
+    step: 1,
+    slider: 10000,
+  },
+  { key: "baseline", label: "Baseline return rate (%)", max: 100, slider: 100 },
+  {
+    key: "after",
+    label: "Simulated return rate after action (%)",
+    max: 100,
+    slider: 100,
+  },
+  {
+    key: "pickup",
+    label: "Reverse pickup cost (₹)",
+    max: 1000000,
+    slider: 1000,
+  },
+  { key: "target", label: "Target return rate (%)", max: 100, slider: 100 },
+];
+
+const economics: Field[] = [
+  { key: "orderValue", label: "Average order value (₹)" },
+  { key: "refund", label: "Average net refund override (₹)" },
+  { key: "refundShare", label: "Refund share of order value (%)", max: 100 },
+  { key: "fee", label: "Avoidable platform or payment fees (₹ per return)" },
+  {
+    key: "contribution",
+    label: "Contribution on additional retained sales (%)",
+    max: 100,
+  },
+  { key: "baselineRevenue", label: "Baseline net retained revenue (₹)" },
+  {
+    key: "baselineContribution",
+    label: "Baseline contribution (₹)",
+    min: -1000000000,
+  },
+];
+
+const logistics: Field[] = [
+  { key: "eligibility", label: "Pickup eligibility (%)", max: 100 },
+  { key: "shopifyPickup", label: "Self website pickup override (₹)" },
+  { key: "amazonPickup", label: "Amazon pickup override (₹)" },
+  { key: "myntraPickup", label: "Myntra pickup override (₹)" },
+  { key: "handling", label: "Handling and inspection (₹ per return)" },
+  { key: "refurbishment", label: "Average refurbishment (₹ per return)" },
+  { key: "disposal", label: "Average disposal (₹ per return)" },
+  { key: "restockShare", label: "Restockable or resale share (%)", max: 100 },
+  { key: "recovery", label: "Net recovery (₹ per recovered return)" },
+];
+
+const sensitivity: Field[] = [
+  { key: "oneTimeCost", label: "One-time corrective action cost (₹)" },
+  { key: "recurringCost", label: "Recurring action cost (₹ per month)" },
+  { key: "lowRate", label: "Low scenario return rate (%)", max: 100 },
+  { key: "highRate", label: "High scenario return rate (%)", max: 100 },
+  { key: "lowPickup", label: "Low pickup cost assumption (₹)" },
+  { key: "highPickup", label: "High pickup cost assumption (₹)" },
+  { key: "lowRefund", label: "Low refund assumption (₹)" },
+  { key: "highRefund", label: "High refund assumption (₹)" },
+];
+
+function NumericField({
+  field,
+  values,
+  update,
+}: {
+  field: Field;
+  values: NumericInputs;
+  update: (key: Field["key"], value: number | undefined) => void;
+}) {
+  const { key, label, min = 0, max = 1000000000, step = 0.1, slider } = field;
+  const value = values[key];
+  return (
+    <div className="scenario-field">
+      <label htmlFor={key}>{label}</label>
+      <input
+        id={key}
+        type="number"
+        min={min}
+        max={max}
+        step={step}
+        value={value ?? ""}
+        aria-invalid={
+          value !== undefined &&
+          (value < min ||
+            value > max ||
+            (step === 1 && !Number.isInteger(value)))
+        }
+        placeholder="Optional"
+        onChange={(event) => {
+          const parsed = event.target.valueAsNumber;
+          update(key, Number.isFinite(parsed) ? parsed : undefined);
+        }}
+      />
+      {slider !== undefined && (
+        <input
+          type="range"
+          className="slider"
+          aria-label={label + " slider"}
+          min={min}
+          max={Math.max(slider, value ?? 0)}
+          step={step}
+          value={value ?? min}
+          onChange={(event) => update(key, event.target.valueAsNumber)}
+        />
+      )}
+    </div>
+  );
+}
+
+export function Simulation() {
+  const [values, setValues] = useState<NumericInputs>(initialScenario);
+  const [scope, setScope] = useState(initialScope);
+  const [fixtureRate, setFixtureRate] = useState<number>();
+  const [origin, setOrigin] = useState("Custom example");
+  const [advanced, setAdvanced] = useState(false);
+  const { channels } = getOverview(scope.period);
+  const selected = channels.filter(
+    (row) => scope.channel === "all" || row.name === scope.channel,
+  );
+  const totalOrders = selected.reduce((sum, row) => sum + row.orders, 0);
+  const pickup =
+    selected.reduce(
+      (sum, row) =>
+        sum + row.orders * (values[pickupKeys[row.name]] ?? values.pickup ?? 0),
+      0,
+    ) / totalOrders;
+  const fields = (items: Field[]) =>
+    items.map((item) => (
+      <NumericField
+        key={item.key}
+        field={item}
+        values={values}
+        update={(key, value) => {
+          if (key === "orders" || key === "baseline") setFixtureRate(undefined);
+          setValues((previous) => ({ ...previous, [key]: value }));
+          setOrigin("Custom scenario");
+        }}
+      />
+    ));
+  const rollout: Field[] = [
+    {
+      key: "months",
+      label: "Forecast horizon (months)",
+      min: 1,
+      max: 120,
+      step: 1,
+    },
+    {
+      key: "coverage",
+      label: "Rollout coverage (% of scoped orders)",
+      max: 100,
+    },
+    {
+      key: "volumeChange",
+      label: "Delivered volume change (%)",
+      min: -100,
+      max: 1000,
+    },
+  ];
+  const invalid = [
+    ...coreFields,
+    ...rollout,
+    ...economics,
+    ...logistics,
+    ...sensitivity,
+  ].some(({ key, min = 0, max = 1000000000, step }) => {
+    const value = values[key];
+    return value === undefined
+      ? key in initialScenario && initialScenario[key] !== undefined
+      : value < min || value > max || (step === 1 && !Number.isInteger(value));
+  });
+  const result = invalid
+    ? undefined
+    : calculateScenario(
+        { ...values, baseline: fixtureRate ?? values.baseline },
+        pickup,
+      );
+  const cohortSelected = Boolean(scope.sku || scope.segment || scope.reason);
+  const scopeSelect = (
+    <label>
+      Sales channel
+      <select
+        value={scope.channel}
+        onChange={(event) => {
+          setScope({
+            ...scope,
+            channel: event.target.value as typeof scope.channel,
+            sku: "",
+            segment: "",
+            reason: "",
+          });
+          setFixtureRate(undefined);
+          setOrigin("Custom scenario");
+        }}
+      >
+        <option value="all">All channels</option>
+        {channels.map(({ name }) => (
+          <option key={name} value={name}>
+            {channelLabel(name)}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+
+  function loadFixture() {
+    const returned = selected.reduce((sum, row) => sum + row.returns, 0);
+    setValues({
+      ...values,
+      orders: totalOrders,
+      baseline: Number(rate(returned, totalOrders)),
+    });
+    setFixtureRate((returned * 100) / totalOrders);
+    setOrigin(scope.period + " fixture baseline");
+  }
+
+  function reset() {
+    setValues(initialScenario);
+    setFixtureRate(undefined);
+    setScope(initialScope);
+    setOrigin("Custom example");
+  }
+
+  return (
+    <>
+      <Heading
+        title={advanced ? "Advanced simulation inputs" : "Simulation"}
+        description={
+          advanced
+            ? "Adjust scope, rollout, unit economics, recovery, and costs."
+            : "Model the impact of a change in return rate and reverse pickup costs."
+        }
+        actions={
+          <div className="agent-controls">
+            {advanced ? (
+              <button
+                className="secondary-button"
+                onClick={() => setAdvanced(false)}
+              >
+                <ArrowLeft size={16} /> Back to simulation
+              </button>
+            ) : (
+              <>
+                <button className="secondary-button" onClick={reset}>
+                  Reset simulation
+                </button>
+                <button
+                  className="primary-button"
+                  onClick={() => setAdvanced(true)}
+                >
+                  Advanced assumptions <ArrowRight size={16} />
+                </button>
+              </>
+            )}
+          </div>
+        }
+      />
+      {invalid && (
+        <p className="scenario-notice" role="status">
+          Enter valid required inputs to calculate results. Check values on both
+          the core and advanced screens.
+        </p>
+      )}
+      {advanced ? (
+        <>
+          <p className="scenario-notice">
+            Enter zero for costs or recovery that do not apply. Blank inputs
+            keep dependent estimates unavailable.
+          </p>
+          <div className="split scenario-grid">
+            <Card
+              title="Scope and rollout"
+              description="Enter delivered orders for the full forecast horizon."
+            >
+              <div className="scenario-fields">
+                <label>
+                  Scenario name or corrective action
+                  <input
+                    value={scope.name}
+                    maxLength={100}
+                    onChange={(event) =>
+                      setScope({ ...scope, name: event.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  Reference fixture period
+                  <select
+                    value={scope.period}
+                    onChange={(event) => {
+                      setScope({
+                        ...scope,
+                        period: event.target.value as Period,
+                      });
+                      setFixtureRate(undefined);
+                      setOrigin("Custom scenario");
+                    }}
+                  >
+                    {periods.map((period) => (
+                      <option key={period}>{period}</option>
+                    ))}
+                  </select>
+                </label>
+                {scopeSelect}
+                <label>
+                  Product or SKU
+                  <select
+                    value={scope.sku}
+                    onChange={(event) => {
+                      setScope({ ...scope, sku: event.target.value });
+                      setFixtureRate(undefined);
+                      setOrigin("Custom scenario");
+                    }}
+                  >
+                    <option value="">All products</option>
+                    {products.map((item) => (
+                      <option key={item.sku} value={item.sku}>
+                        {item.product} · {item.sku}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Customer segment
+                  <select
+                    value={scope.segment}
+                    onChange={(event) => {
+                      setScope({ ...scope, segment: event.target.value });
+                      setFixtureRate(undefined);
+                      setOrigin("Custom scenario");
+                    }}
+                  >
+                    <option value="">All segments</option>
+                    <option>First purchase</option>
+                    <option>Repeat customer</option>
+                  </select>
+                </label>
+                <label>
+                  Return reason
+                  <select
+                    value={scope.reason}
+                    onChange={(event) => {
+                      setScope({ ...scope, reason: event.target.value });
+                      setFixtureRate(undefined);
+                      setOrigin("Custom scenario");
+                    }}
+                  >
+                    <option value="">All reasons</option>
+                    {reasons.map((reason) => (
+                      <option key={reason.name}>{reason.name}</option>
+                    ))}
+                  </select>
+                </label>
+                {fields(rollout)}
+              </div>
+              {cohortSelected && (
+                <p className="muted">
+                  Cohort selection labels the scenario. Enter delivered orders
+                  and the baseline rate for that cohort manually.
+                </p>
+              )}
+            </Card>
+            <Card
+              title="Refunds and unit economics"
+              description="The refund override takes precedence over order value × refund share. Enter reconciled baselines at the modeled volume and horizon."
+            >
+              <div className="scenario-fields">{fields(economics)}</div>
+              <p className="muted">
+                Include separately entered fees, logistics, and recovery only
+                when excluded from the contribution percentage.
+              </p>
+            </Card>
+            <Card
+              title="Reverse logistics and recovery"
+              description="Channel pickup overrides use fixture order mix for multi-channel scenarios."
+            >
+              <div className="scenario-fields">{fields(logistics)}</div>
+            </Card>
+            <Card
+              title="Implementation and sensitivity"
+              description="Low and high scenarios use the base value for any assumption left blank."
+            >
+              <div className="scenario-fields">{fields(sensitivity)}</div>
+            </Card>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="scenario-notice">
+            <strong>{scope.name || origin}</strong> ·{" "}
+            {origin === "Custom example"
+              ? "The starting values match the example. Load the fixture to start from observed channel totals."
+              : "Core assumptions are editable."}
+          </div>
+          <div className="split scenario-grid">
+            <Card
+              title="Scenario inputs"
+              description="Set the baseline and expected rate after the action."
+            >
+              <div className="scenario-fields">{scopeSelect}</div>
+              <button
+                className="secondary-button"
+                onClick={loadFixture}
+                disabled={cohortSelected}
+              >
+                Load fixture baseline
+              </button>
+              {cohortSelected && (
+                <p className="muted">
+                  Enter baseline values manually for a scoped cohort.
+                </p>
+              )}
+              {fields(coreFields)}
+              <p className="muted">
+                {percent(values.eligibility ?? 0)} pickup eligibility ·{" "}
+                {amount.format(pickup)} effective pickup cost
+              </p>
+            </Card>
+            <Card
+              title="Estimated outcome"
+              description="Avoided returns compare both rates at simulated order volume."
+            >
+              <div className="metrics scenario-metrics" aria-live="polite">
+                <Metric
+                  label="Baseline returns"
+                  value={available(result?.baselineReturns, count.format)}
+                  note="At baseline orders"
+                />
+                <Metric
+                  label="Simulated returns"
+                  value={available(result?.scenarioReturns, count.format)}
+                  note={
+                    result
+                      ? count.format(result.scenarioOrders) +
+                        " delivered orders"
+                      : "At simulated orders"
+                  }
+                />
+                <Metric
+                  label="Avoided returns"
+                  value={available(result?.avoided, count.format)}
+                  note="At comparable volume"
+                />
+                <Metric
+                  label="Return-rate reduction"
+                  value={available(
+                    result?.reduction,
+                    (value) => value.toFixed(1) + " pp",
+                  )}
+                  note="Includes rollout coverage"
+                />
+              </div>
+              <Metric
+                label="Estimated reverse pickup savings"
+                value={available(result?.pickupSavings)}
+                note="Avoided returns × pickup eligibility × effective pickup cost"
+              />
+              {result && (
+                <div className="target-row">
+                  <span>
+                    Effective rate {percent(result.effectiveRate)} · target
+                    below {percent(values.target ?? 12)}
+                  </span>
+                  <Tag tone={result.targetMet ? "good" : "neutral"}>
+                    {result.targetMet
+                      ? "Return-rate target met"
+                      : "Return-rate target missed"}
+                  </Tag>
+                </div>
+              )}
+            </Card>
+          </div>
+        </>
+      )}
+      <Card
+        title="Projected financial outputs"
+        description="Financial impact isolates the return-rate change at the simulated volume."
+      >
+        <div className="metrics scenario-finance" aria-live="polite">
+          <Metric
+            label="Estimated refunds avoided"
+            value={available(result?.refundsAvoided)}
+            note="Uses the net refund amount"
+          />
+          <Metric
+            label="Net impact after costs"
+            value={available(result?.net)}
+            note="Contribution, logistics, recovery, and action costs"
+          />
+          <Metric
+            label="Contribution margin"
+            value={available(result?.contributionMargin, percent)}
+            note="Uses reconciled baseline revenue and contribution"
+          />
+          <Metric
+            label="Break-even effective return rate"
+            value={
+              result?.breakEven === undefined
+                ? "Unavailable"
+                : "≈" + result.breakEven + "%"
+            }
+            note="Requires positive per-return impact and attainable savings"
+          />
+          <Metric
+            label="Payback period"
+            value={available(
+              result?.payback,
+              (value) => value.toFixed(1) + " months",
+            )}
+            note="Requires positive monthly benefit after recurring costs"
+          />
+        </div>
+        {result && (result.low || result.high) && (
+          <div className="scenario-sensitivity">
+            {[
+              ["Low assumptions", result.low],
+              ["High assumptions", result.high],
+            ].map(
+              ([label, outcome]) =>
+                outcome &&
+                typeof outcome !== "string" && (
+                  <div key={String(label)}>
+                    <strong>{String(label)}</strong>
+                    <p>
+                      {count.format(outcome.returns)} returns ·{" "}
+                      {amount.format(outcome.savings)} pickup savings ·{" "}
+                      {available(outcome.refunds)} refunds avoided
+                    </p>
+                  </div>
+                ),
+            )}
+          </div>
+        )}
+      </Card>
+      <p className="muted">
+        What-if estimates use editable assumptions. Return counts are rounded to
+        whole orders.
+      </p>
+    </>
+  );
+}
