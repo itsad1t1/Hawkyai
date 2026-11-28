@@ -9,6 +9,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from starlette.middleware.base import RequestResponseEndpoint
 from starlette.responses import Response
 
+from .workspace import router as workspace_router
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
@@ -30,6 +32,7 @@ settings = Settings()
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 logger = logging.getLogger(__name__)
 app = FastAPI(title="Breltz Return Intelligence API", version="0.1.0")
+app.include_router(workspace_router)
 
 
 @app.middleware("http")

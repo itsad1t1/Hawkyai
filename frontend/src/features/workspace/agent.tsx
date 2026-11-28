@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { ArrowRight, Plus, Send } from "lucide-react";
 import {
@@ -11,9 +11,8 @@ import {
   rate,
 } from "./data";
 import { Card, Heading, Metric, Tag } from "./primitives";
+import { useWorkspaceStorage } from "./persistence";
 
-const storageKey = "hawky-intelligence-conversations";
-const signal = "hawky-conversation-changed";
 const starterQuestion = "Where should we investigate first?";
 const prompts = [
   "Compare the channels",
@@ -25,42 +24,6 @@ const highest = channels.reduce((first, next) =>
   next.returns / next.orders > first.returns / first.orders ? next : first,
 );
 const listing = findings.find(({ id }) => id === "listing")!;
-
-type Conversation = { id: string; questions: string[] };
-
-function subscribe(listener: () => void) {
-  window.addEventListener("storage", listener);
-  window.addEventListener(signal, listener);
-  return () => {
-    window.removeEventListener("storage", listener);
-    window.removeEventListener(signal, listener);
-  };
-}
-
-function readConversations(key: string) {
-  try {
-    return localStorage.getItem(key) ?? "[]";
-  } catch {
-    return "[]";
-  }
-}
-
-function parseConversations(saved: string): Conversation[] {
-  try {
-    const items: unknown = JSON.parse(saved);
-    if (!Array.isArray(items)) return [];
-    return items.filter(
-      (item): item is Conversation =>
-        typeof item?.id === "string" &&
-        Array.isArray(item.questions) &&
-        item.questions.every(
-          (question: unknown) => typeof question === "string",
-        ),
-    );
-  } catch {
-    return [];
-  }
-}
 
 function ChannelAnswer({ question }: { question: string }) {
   const wantsAction = /what should we change|next action/i.test(question);
@@ -121,17 +84,11 @@ function ChannelAnswer({ question }: { question: string }) {
   );
 }
 
-export function IntelligenceAgent({ storageScope }: { storageScope: string }) {
-  const key = storageKey + ":" + storageScope;
-  const saved = useSyncExternalStore(
-    subscribe,
-    () => readConversations(key),
-    () => "[]",
-  );
-  const [fallback, setFallback] = useState<Conversation[]>();
+export function IntelligenceAgent() {
+  const { snapshot, error, busy, save, retry } = useWorkspaceStorage();
   const [active, setActive] = useState<string | null>("example");
   const [draft, setDraft] = useState("");
-  const conversations = fallback ?? parseConversations(saved);
+  const conversations = snapshot?.conversations ?? [];
   const current = conversations.find(({ id }) => id === active);
   const questions =
     active === "example" ? [starterQuestion] : (current?.questions ?? []);
@@ -140,24 +97,14 @@ export function IntelligenceAgent({ storageScope }: { storageScope: string }) {
       ? "What is driving returns?"
       : (questions[0] ?? "New conversation");
 
-  function ask(question: string) {
+  async function ask(question: string) {
     const text = question.trim();
-    if (!text) return;
+    if (!text || !snapshot || busy) return;
     const id = current?.id ?? crypto.randomUUID();
-    const updated = {
-      id,
-      questions: current ? [...current.questions, text] : [...questions, text],
-    };
-    const next = [updated, ...conversations.filter((item) => item.id !== id)];
-    try {
-      localStorage.setItem(key, JSON.stringify(next));
-      window.dispatchEvent(new Event(signal));
-      setFallback(undefined);
-    } catch {
-      setFallback(next);
+    if (await save({ kind: "question", conversation: id, question: text })) {
+      setActive(id);
+      setDraft("");
     }
-    setActive(id);
-    setDraft("");
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -182,11 +129,23 @@ export function IntelligenceAgent({ storageScope }: { storageScope: string }) {
           </button>
         }
       />
+      {error && (
+        <p role="alert" className="panel">
+          {error}{" "}
+          <button className="secondary-button" onClick={retry}>
+            Reload saved work
+          </button>
+        </p>
+      )}
       <div className="agent-grid">
         <Card
           title="Conversations"
           description={
-            fallback ? "Available during this visit" : "Saved in this browser"
+            snapshot
+              ? "Saved to your account"
+              : error
+                ? "Saved work unavailable"
+                : "Loading saved work…"
           }
         >
           <div className="agent-threads">
@@ -242,6 +201,7 @@ export function IntelligenceAgent({ storageScope }: { storageScope: string }) {
               <button
                 className="secondary-button"
                 key={prompt}
+                disabled={!snapshot || busy}
                 onClick={() => ask(prompt)}
               >
                 {prompt}
@@ -259,7 +219,7 @@ export function IntelligenceAgent({ storageScope }: { storageScope: string }) {
             <button
               type="submit"
               className="primary-button"
-              disabled={!draft.trim()}
+              disabled={!draft.trim() || !snapshot || busy}
             >
               Send <Send size={16} />
             </button>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -32,6 +32,7 @@ import {
   type Period,
 } from "./data";
 import { Card, Heading, Metric, Table, Tag } from "./primitives";
+import { type Decision, useWorkspaceStorage } from "./persistence";
 
 const returnSeries = [
   { name: "Overall", color: "#d55034" },
@@ -564,53 +565,13 @@ export function Investigations() {
   );
 }
 
-type Decision = "Approved" | "Rejected";
-const decisionKey = "hawky-return-decisions";
-const signal = "hawky-return-decisions-changed";
+export function Actions() {
+  const { snapshot, error, busy, save, retry } = useWorkspaceStorage();
+  const decisions = snapshot?.decisions ?? {};
+  const locked = !snapshot || busy;
 
-function subscribe(listener: () => void) {
-  window.addEventListener("storage", listener);
-  window.addEventListener(signal, listener);
-  return () => {
-    window.removeEventListener("storage", listener);
-    window.removeEventListener(signal, listener);
-  };
-}
-
-function readDecisions(key: string) {
-  try {
-    return window.localStorage.getItem(key) ?? "{}";
-  } catch {
-    return "{}";
-  }
-}
-
-export function Actions({ storageScope }: { storageScope: string }) {
-  const key = decisionKey + ":" + storageScope;
-  const saved = useSyncExternalStore(
-    subscribe,
-    () => readDecisions(key),
-    () => "{}",
-  );
-  const [warning, setWarning] = useState(false);
-  let decisions: Record<string, Decision> = {};
-  try {
-    decisions = JSON.parse(saved) ?? {};
-  } catch {
-    /* Ignore invalid browser state. */
-  }
-
-  function decide(id: string, decision?: Decision) {
-    const next = { ...decisions };
-    if (decision) next[id] = decision;
-    else delete next[id];
-    try {
-      window.localStorage.setItem(key, JSON.stringify(next));
-      window.dispatchEvent(new Event(signal));
-      setWarning(false);
-    } catch {
-      setWarning(true);
-    }
+  function decide(finding: string, decision: Decision | null = null) {
+    if (!locked) void save({ kind: "decision", finding, decision });
   }
 
   return (
@@ -618,11 +579,19 @@ export function Actions({ storageScope }: { storageScope: string }) {
       <Heading
         title="Actions"
         description="Review the corrective actions and simulate an approval decision."
-        actions={<Tag>Browser-only decisions</Tag>}
+        actions={<Tag>Saved to your account</Tag>}
       />
-      {warning && (
+      {error && (
         <p role="alert" className="panel">
-          This browser could not save your decision.
+          {error}{" "}
+          <button className="secondary-button" onClick={retry}>
+            Reload saved work
+          </button>
+        </p>
+      )}
+      {!snapshot && !error && (
+        <p role="status" className="muted">
+          Loading saved decisions…
         </p>
       )}
       {findings.map((finding) => (
@@ -657,6 +626,7 @@ export function Actions({ storageScope }: { storageScope: string }) {
             {decisions[finding.id] ? (
               <button
                 className="secondary-button"
+                disabled={locked}
                 onClick={() => decide(finding.id)}
               >
                 Reset decision
@@ -665,12 +635,14 @@ export function Actions({ storageScope }: { storageScope: string }) {
               <>
                 <button
                   className="secondary-button"
+                  disabled={locked}
                   onClick={() => decide(finding.id, "Rejected")}
                 >
                   Reject
                 </button>
                 <button
                   className="primary-button"
+                  disabled={locked}
                   onClick={() => decide(finding.id, "Approved")}
                 >
                   <Check size={15} /> Approve

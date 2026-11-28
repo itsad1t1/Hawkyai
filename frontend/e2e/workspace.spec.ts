@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { EncryptJWT } from "jose";
 
-test.beforeEach(async ({ context, baseURL }) => {
+test.beforeEach(async ({ context, baseURL, page }) => {
   test.skip(
     Boolean(process.env.SMOKE_FRONTEND_URL?.trim()),
     "Hosted workspace tests require an invited Google session.",
@@ -29,6 +29,33 @@ test.beforeEach(async ({ context, baseURL }) => {
       sameSite: "Lax",
     },
   ]);
+  // Test the UI against the workspace contract without using a cloud database.
+  const decisions: Record<string, string> = {};
+  const conversations = new Map<string, string[]>();
+  await page.route("**/api/workspace", async (route) => {
+    if (route.request().method() === "POST") {
+      const change = route.request().postDataJSON();
+      if (change.kind === "question") {
+        conversations.set(change.conversation, [
+          ...(conversations.get(change.conversation) ?? []),
+          change.question,
+        ]);
+      } else if (change.decision) {
+        decisions[change.finding] = change.decision;
+      } else {
+        delete decisions[change.finding];
+      }
+    }
+    await route.fulfill({
+      json: {
+        decisions,
+        conversations: [...conversations].map(([id, questions]) => ({
+          id,
+          questions,
+        })),
+      },
+    });
+  });
 });
 
 test("clears the workspace session on sign out", async ({ page }) => {

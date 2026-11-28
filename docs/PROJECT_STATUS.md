@@ -6,4 +6,4 @@ The application root opens Overview. Phase 1’s smoke page is available at `/sm
 
 User review is the next gate. Backend business services and live AI are scheduled after frontend validation.
 
-The sign-in phase adds Google OpenID Connect and limits the workspace to invited Google accounts. Production OAuth configuration and a live Google sign-in check are pending. Neon Postgres is the selected database. Provisioning requires owner acceptance of the Vercel Marketplace terms. Demo conversation and decision state is scoped to the signed-in browser user until the persistence migration.
+The sign-in phase adds Google OpenID Connect and limits the workspace to invited Google accounts. Neon Postgres is attached to the FastAPI project. Intelligence Agent questions and action decisions use the authenticated workspace storage API. The fixture agent still computes demo answers from the bundled records. Older anonymous browser data has no account association and is not imported.

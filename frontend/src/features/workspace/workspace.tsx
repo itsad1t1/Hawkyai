@@ -51,13 +51,7 @@ const views = {
   sources: Sources,
 };
 
-export function Workspace({
-  section,
-  storageScope,
-}: {
-  section: Section;
-  storageScope: string;
-}) {
+export function Workspace({ section }: { section: Section }) {
   const [menu, setMenu] = useState(false);
   const View = views[section];
   const active = sections.find((item) => item.id === section)?.label;
@@ -142,7 +136,7 @@ export function Workspace({
           </form>
         </div>
         <main className="content" id="workspace-content">
-          <View storageScope={storageScope} />
+          <View />
           <footer className="workspace-footer">
             <Tag>Mock data</Tag>
             <span>

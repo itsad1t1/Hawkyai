@@ -34,4 +34,8 @@ Verify sign-in with an invited account, refusal of an uninvited account, and sig
 
 ## Neon Postgres
 
-The approved database provider is Neon. The Vercel Marketplace owner must accept the Neon integration terms to provision the Free plan resource. Attach it to the FastAPI Vercel project, where its database credentials remain server-side. The database provisioning and workflow persistence migration are separate from the OAuth rollout.
+Neon supplies `DATABASE_URL` to the FastAPI project. Run `python -m app.migrate` from `backend` with the Neon connection variables before deploying changes that depend on a new schema. The migration command can use `DATABASE_URL_UNPOOLED` when available.
+
+Set the same randomly generated `HAWKY_WORKSPACE_SECRET` of at least 32 characters as a server-only secret on both Vercel projects. Next.js uses it for short-lived requests to FastAPI. The database credentials belong only on FastAPI.
+
+To verify the storage API against an isolated Neon database, run `HAWKY_TEST_NEON=1 python -m pytest tests/test_workspace.py` with the migration applied. The integration test creates uniquely identified fixture accounts and removes its records.

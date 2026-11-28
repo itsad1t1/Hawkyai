@@ -18,6 +18,10 @@ idna==3.20
     # via anyio
 opentelemetry-api==1.45.2
     # via fastapi
+psycopg==3.3.9
+    # via -r requirements.in
+psycopg-binary==3.3.9 ; implementation_name != 'pypy'
+    # via psycopg
 pydantic==2.14.4
     # via
     #   -r requirements.in
@@ -26,6 +30,8 @@ pydantic==2.14.4
 pydantic-core==2.50.5
     # via pydantic
 pydantic-settings==2.16.3
+    # via -r requirements.in
+pyjwt==2.15.1
     # via -r requirements.in
 python-dotenv==1.2.4
     # via pydantic-settings
@@ -36,6 +42,7 @@ typing-extensions==4.16.0
     #   anyio
     #   fastapi
     #   opentelemetry-api
+    #   psycopg
     #   pydantic
     #   pydantic-core
     #   pydantic-settings
@@ -46,5 +53,7 @@ typing-inspection==0.4.5
     #   fastapi
     #   pydantic
     #   pydantic-settings
+tzdata==2026.6 ; sys_platform == 'win32'
+    # via psycopg
 uvicorn==0.54.0
     # via -r requirements.in
