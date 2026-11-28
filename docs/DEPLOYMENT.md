@@ -12,3 +12,26 @@ Use two Git-connected projects so each app runs in its native Vercel framework.
 Vercel Git deployments run independently of the GitHub Actions checks. The hosted Playwright smoke test is run after deployment.
 
 [Vercel monorepos](https://vercel.com/docs/monorepos) · [FastAPI on Vercel](https://vercel.com/docs/frameworks/backend/fastapi)
+
+
+## Google sign-in
+
+Create an OAuth client of type Web application in Google Cloud Console. Set its authorized redirect URI to the public frontend origin followed by /api/auth/callback/google. For the current production frontend use https://hawkyai-frontend.vercel.app/api/auth/callback/google. For local testing, add http://127.0.0.1:3000/api/auth/callback/google to a development client. If the Google consent screen is in testing mode, add the invited accounts as test users.
+
+Set these server-only variables in the frontend Vercel project before deploying this phase:
+
+| Variable | Value |
+| --- | --- |
+| HAWKY_APP_ORIGIN | The canonical production frontend origin with no trailing slash |
+| HAWKY_AUTH_SECRET | A randomly generated secret containing at least 32 characters |
+| HAWKY_ALLOWED_EMAILS | A comma-separated list of approved Gmail or Google Workspace addresses |
+| GOOGLE_CLIENT_ID | Google Web application OAuth client ID |
+| GOOGLE_CLIENT_SECRET | Google Web application OAuth client secret |
+
+Verify sign-in with an invited account, refusal of an uninvited account, and sign-out against the canonical production domain. The public /smoke endpoint remains available for deployment pipeline checks. The local browser suite uses signed test sessions and does not log in to Google.
+
+[Google OpenID Connect configuration](https://developers.google.com/identity/openid-connect/openid-connect)
+
+## Neon Postgres
+
+The approved database provider is Neon. The Vercel Marketplace owner must accept the Neon integration terms to provision the Free plan resource. Attach it to the FastAPI Vercel project, where its database credentials remain server-side. The database provisioning and workflow persistence migration are separate from the OAuth rollout.

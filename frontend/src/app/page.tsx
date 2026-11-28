@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
+import { getSession } from "../lib/auth/session";
 
-export default function Home() {
-  redirect("/overview");
+export default async function Home() {
+  redirect((await getSession()) ? "/overview" : "/sign-in");
 }

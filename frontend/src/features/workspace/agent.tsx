@@ -37,9 +37,9 @@ function subscribe(listener: () => void) {
   };
 }
 
-function readConversations() {
+function readConversations(key: string) {
   try {
-    return localStorage.getItem(storageKey) ?? "[]";
+    return localStorage.getItem(key) ?? "[]";
   } catch {
     return "[]";
   }
@@ -121,8 +121,13 @@ function ChannelAnswer({ question }: { question: string }) {
   );
 }
 
-export function IntelligenceAgent() {
-  const saved = useSyncExternalStore(subscribe, readConversations, () => "[]");
+export function IntelligenceAgent({ storageScope }: { storageScope: string }) {
+  const key = storageKey + ":" + storageScope;
+  const saved = useSyncExternalStore(
+    subscribe,
+    () => readConversations(key),
+    () => "[]",
+  );
   const [fallback, setFallback] = useState<Conversation[]>();
   const [active, setActive] = useState<string | null>("example");
   const [draft, setDraft] = useState("");
@@ -145,7 +150,7 @@ export function IntelligenceAgent() {
     };
     const next = [updated, ...conversations.filter((item) => item.id !== id)];
     try {
-      localStorage.setItem(storageKey, JSON.stringify(next));
+      localStorage.setItem(key, JSON.stringify(next));
       window.dispatchEvent(new Event(signal));
       setFallback(undefined);
     } catch {

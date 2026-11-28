@@ -565,7 +565,7 @@ export function Investigations() {
 }
 
 type Decision = "Approved" | "Rejected";
-const key = "hawky-return-decisions";
+const decisionKey = "hawky-return-decisions";
 const signal = "hawky-return-decisions-changed";
 
 function subscribe(listener: () => void) {
@@ -577,7 +577,7 @@ function subscribe(listener: () => void) {
   };
 }
 
-function readDecisions() {
+function readDecisions(key: string) {
   try {
     return window.localStorage.getItem(key) ?? "{}";
   } catch {
@@ -585,8 +585,13 @@ function readDecisions() {
   }
 }
 
-export function Actions() {
-  const saved = useSyncExternalStore(subscribe, readDecisions, () => "{}");
+export function Actions({ storageScope }: { storageScope: string }) {
+  const key = decisionKey + ":" + storageScope;
+  const saved = useSyncExternalStore(
+    subscribe,
+    () => readDecisions(key),
+    () => "{}",
+  );
   const [warning, setWarning] = useState(false);
   let decisions: Record<string, Decision> = {};
   try {

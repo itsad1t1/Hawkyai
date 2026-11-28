@@ -1,4 +1,45 @@
+import { createHash } from "node:crypto";
 import { expect, test } from "@playwright/test";
+import { EncryptJWT } from "jose";
+
+test.beforeEach(async ({ context, baseURL }) => {
+  test.skip(
+    Boolean(process.env.SMOKE_FRONTEND_URL?.trim()),
+    "Hosted workspace tests require an invited Google session.",
+  );
+  const key = createHash("sha256")
+    .update(process.env.HAWKY_E2E_SECRET!)
+    .digest();
+  const value = await new EncryptJWT({
+    sub: "browser-test",
+    email: "test.user@gmail.com",
+  })
+    .setProtectedHeader({ alg: "dir", enc: "A256GCM" })
+    .setIssuer("hawky-return-intelligence")
+    .setAudience("session")
+    .setIssuedAt()
+    .setExpirationTime("15m")
+    .encrypt(key);
+  await context.addCookies([
+    {
+      name: "hawky-session",
+      value,
+      url: baseURL!,
+      httpOnly: true,
+      sameSite: "Lax",
+    },
+  ]);
+});
+
+test("clears the workspace session on sign out", async ({ page }) => {
+  await page.goto("/overview");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Sign in to Hawky" }),
+  ).toBeVisible();
+  await page.goto("/overview");
+  await expect(page).toHaveURL(/sign-in\?next=%2Foverview/);
+});
 
 test("navigates the eight-page workspace and uses mock controls", async ({
   page,

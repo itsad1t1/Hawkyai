@@ -51,7 +51,13 @@ const views = {
   sources: Sources,
 };
 
-export function Workspace({ section }: { section: Section }) {
+export function Workspace({
+  section,
+  storageScope,
+}: {
+  section: Section;
+  storageScope: string;
+}) {
   const [menu, setMenu] = useState(false);
   const View = views[section];
   const active = sections.find((item) => item.id === section)?.label;
@@ -129,9 +135,14 @@ export function Workspace({ section }: { section: Section }) {
             <span className="slash">/</span>
             <strong>{active}</strong>
           </div>
+          <form action="/api/auth/logout" method="post">
+            <button className="secondary-button" type="submit">
+              Sign out
+            </button>
+          </form>
         </div>
         <main className="content" id="workspace-content">
-          <View />
+          <View storageScope={storageScope} />
           <footer className="workspace-footer">
             <Tag>Mock data</Tag>
             <span>

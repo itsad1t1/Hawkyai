@@ -5,3 +5,5 @@ Phase 2 is ready for customer workspace review. Hawky Return Intelligence provid
 The application root opens Overview. Phase 1’s smoke page is available at `/smoke` and still verifies the real Next.js-to-FastAPI health request. Vercel hosted connectivity passed during Phase 1. The Vercel Git integration was still pending when Phase 2 began.
 
 User review is the next gate. Backend business services and live AI are scheduled after frontend validation.
+
+The sign-in phase adds Google OpenID Connect and limits the workspace to invited Google accounts. Production OAuth configuration and a live Google sign-in check are pending. Neon Postgres is the selected database. Provisioning requires owner acceptance of the Vercel Marketplace terms. Demo conversation and decision state is scoped to the signed-in browser user until the persistence migration.
