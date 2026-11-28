@@ -1127,3 +1127,33 @@ details ul {
   flex-wrap: wrap;
   overflow-wrap: anywhere;
 }
+
+.nav > a[data-persona-focus="true"]::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-inline-start: auto;
+  border-radius: 50%;
+  background: var(--navigation-focus);
+}
+.action-card[data-relevant="true"] {
+  border-inline-start-color: var(--coral);
+}
+.persona-loading {
+  min-height: 100px;
+  color: var(--muted);
+}
+#business-targets {
+  scroll-margin-top: 72px;
+}
+@media (min-width: 1150px) {
+  .persona-metrics:has(> :nth-child(5)) {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+.persona-period {
+  color: var(--muted);
+  font-size: 12px;
+  margin-bottom: calc(-1 * var(--space-2));
+}

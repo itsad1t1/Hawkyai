@@ -24,8 +24,8 @@ import {
   YAxis,
 } from "recharts";
 import {
+  augustWebsite,
   creatives,
-  findings,
   getOverview,
   products,
   rate,
@@ -34,6 +34,12 @@ import {
   type Period,
 } from "./data";
 import { Card, Heading, Metric, Table, Tag } from "./primitives";
+import { usePersona } from "./persona-context";
+import {
+  answerPersonaQuestion,
+  overviewMetrics,
+  prioritizedFindings,
+} from "./persona-data";
 
 const amount = new Intl.NumberFormat("en-IN", {
   style: "currency",
@@ -42,6 +48,10 @@ const amount = new Intl.NumberFormat("en-IN", {
 });
 
 export function Overview() {
+  const { id, persona } = usePersona();
+  const ordered = prioritizedFindings(persona.investigations);
+  const priority =
+    ordered.find((finding) => finding.id === persona.priority) ?? ordered[0];
   const [period, setPeriod] = useState<Period>("Aug 2026");
   const data = getOverview(period);
   const shopify = data.channels[0];
@@ -50,13 +60,12 @@ export function Overview() {
     value,
   }));
   const current = Number(rate(shopify.returns, shopify.orders));
-  const returnChange = (current - data.trend.at(-2)!).toFixed(1);
 
   return (
     <>
       <Heading
-        title="Overview"
-        description="Track what’s coming back, what it costs, and where to act first."
+        title={persona.heading}
+        description={persona.objective}
         actions={
           <label className="period">
             <CalendarDays size={16} />
@@ -77,42 +86,47 @@ export function Overview() {
             <ChartNoAxesCombined size={17} /> Priority investigation · August
             fixture
           </div>
-          <h2>The Commuter 28L ad overstates laptop fit.</h2>
-          <p>
-            The creative advertises 16-inch compatibility. The approved spec is
-            15.6 inches.
-          </p>
+          <h2>{persona.briefing}</h2>
+          <p role="status">{priority.cause}</p>
           <div className="brief-impact">
-            <strong>{findings[0].counts}</strong>
-            <span>{findings[0].exposure}</span>
+            <strong>{priority.counts}</strong>
+            <span>{priority.exposure}</span>
           </div>
         </div>
-        <Link href="/investigations#fit" className="primary-button">
+        <Link
+          href={`/investigations#${priority.id}`}
+          className="primary-button"
+        >
           View investigation <ArrowRight size={16} />
         </Link>
       </section>
-      <div className="metrics">
-        <Metric
-          label="Website return rate"
-          value={`${current.toFixed(1)}%`}
-          note={`${returnChange} pp vs prior reading`}
-          tone="good"
-        />
-        <Metric
-          label="Revenue leakage"
-          value={data.leakage}
-          note="Website refund exposure"
-        />
-        <Metric
-          label="Contribution margin"
-          value={data.margin}
-          note="18% target"
-        />
-        <Metric
-          label="Gross website revenue"
-          value={data.revenue}
-          note={`${shopify.orders.toLocaleString("en-IN")} Shopify orders`}
-        />
+      {id !== "ceo" && (
+        <p className="persona-period">Priority metrics · August mock fixture</p>
+      )}
+      <div className="metrics persona-metrics" aria-label="Priority metrics">
+        {overviewMetrics(id, period).map((metric) => (
+          <Metric key={metric.label} {...metric} />
+        ))}
+      </div>
+      <div className="split">
+        <Card title="Recommended next action" description={priority.success}>
+          <Link className="text-button" href={`/actions#action-${priority.id}`}>
+            {priority.action} <ArrowRight size={16} />
+          </Link>
+        </Card>
+        <Card title="Evidence for your role" description="August mock evidence">
+          <p className="muted">{answerPersonaQuestion(persona.evidence, id)}</p>
+          <Link
+            className="text-button"
+            href={
+              persona.focus === "overview"
+                ? "#business-targets"
+                : `/${persona.focus}`
+            }
+          >
+            Explore evidence <ArrowRight size={16} />
+          </Link>
+        </Card>
       </div>
       <div className="split">
         <Card
@@ -205,6 +219,7 @@ export function Overview() {
       </div>
       <div className="split">
         <Card
+          anchor="business-targets"
           title="Quarter targets"
           description="Website return rate and contribution margin"
         >
@@ -225,16 +240,18 @@ export function Overview() {
           title="Other findings"
           description="August investigation fixtures"
         >
-          {findings.slice(1).map((finding) => (
-            <Link
-              key={finding.id}
-              className="finding-link"
-              href={`/investigations#${finding.id}`}
-            >
-              <span>{finding.title}</span>
-              <ArrowRight size={16} />
-            </Link>
-          ))}
+          {ordered
+            .filter((finding) => finding.id !== priority.id)
+            .map((finding) => (
+              <Link
+                key={finding.id}
+                className="finding-link"
+                href={`/investigations#${finding.id}`}
+              >
+                <span>{finding.title}</span>
+                <ArrowRight size={16} />
+              </Link>
+            ))}
         </Card>
       </div>
     </>
@@ -242,39 +259,67 @@ export function Overview() {
 }
 
 export function Returns() {
+  const { id } = usePersona();
   const [colour, setColour] = useState("");
   const filtered = colour
     ? products.filter((product) => product.colour === colour)
     : products;
+  const website = getOverview("Aug 2026").channels[0];
+  const returnMetrics = {
+    rate: {
+      label: "Website return rate",
+      value: `${rate(website.returns, website.orders)}%`,
+      note: `${website.returns} of ${website.orders.toLocaleString("en-IN")} Shopify orders`,
+    },
+    rto: {
+      label: "Return to origin",
+      value: `${rate(augustWebsite.rto, website.orders)}%`,
+      note: `${augustWebsite.rto} of ${website.orders.toLocaleString("en-IN")} orders · tracked separately`,
+    },
+    reason: {
+      label: "Top return reason",
+      value: reasons[0].name,
+      note: `${reasons[0].value} of ${website.returns} website returns`,
+    },
+    grade: {
+      label: "Unused Grade A",
+      value: `${augustWebsite.gradeA}%`,
+      note: "Sample of returned Commuter units",
+    },
+  };
+  const metricOrder =
+    id === "operations"
+      ? (["rto", "grade", "rate", "reason"] as const)
+      : id === "cx"
+        ? (["reason", "rate", "rto", "grade"] as const)
+        : (["rate", "rto", "reason", "grade"] as const);
   return (
     <>
       <Heading
         title="Returns"
-        description="See which reasons, products, channels, and customer groups account for returns."
+        description={
+          id === "operations"
+            ? "Prioritize SKU returns, return-to-origin orders, and recoverable inventory."
+            : id === "cx"
+              ? "Start with return reasons and compare first-time with repeat customers."
+              : "See which reasons, products, channels, and customer groups account for returns."
+        }
         actions={<Tag>Aug 2026 · Mock</Tag>}
       />
       <div className="metrics">
-        <Metric
-          label="Website return rate"
-          value="21.5%"
-          note="269 of 1,250 Shopify orders"
-        />
-        <Metric
-          label="Return to origin"
-          value="4.2%"
-          note="52 of 1,250 orders · tracked separately"
-        />
-        <Metric
-          label="Top return reason"
-          value="Laptop fit"
-          note="88 of 269 website returns"
-        />
-        <Metric
-          label="Unused Grade A"
-          value="78%"
-          note="Sample of returned Commuter units"
-        />
+        {metricOrder.map((metric) => (
+          <Metric key={metric} {...returnMetrics[metric]} />
+        ))}
       </div>
+      {id === "operations" && (
+        <Card
+          title="Operational evidence"
+          description="August Shopify and Commuter QC sample"
+        >
+          <p className="muted">{answerPersonaQuestion("sku", id)}</p>
+          <p className="muted">{answerPersonaQuestion("defects", id)}</p>
+        </Card>
+      )}
       <div className="split">
         <Card
           title="Website return reasons"
@@ -302,13 +347,25 @@ export function Returns() {
           >
             <tr>
               <th scope="row">First purchase</th>
-              <td>205 / 820</td>
-              <td>25.0%</td>
+              <td>
+                {augustWebsite.first.returns} / {augustWebsite.first.orders}
+              </td>
+              <td>
+                {rate(augustWebsite.first.returns, augustWebsite.first.orders)}%
+              </td>
             </tr>
             <tr>
               <th scope="row">Repeat customer</th>
-              <td>64 / 430</td>
-              <td>14.9%</td>
+              <td>
+                {augustWebsite.repeat.returns} / {augustWebsite.repeat.orders}
+              </td>
+              <td>
+                {rate(
+                  augustWebsite.repeat.returns,
+                  augustWebsite.repeat.orders,
+                )}
+                %
+              </td>
             </tr>
           </Table>
         </Card>
@@ -377,21 +434,29 @@ export function Returns() {
 }
 
 export function Creatives() {
-  const [sort, setSort] = useState("retained");
+  const { id } = usePersona();
+  const [sort, setSort] = useState<string>();
+  const ranking = sort ?? (id === "product" ? "claims" : "retained");
   const [selected, setSelected] = useState<string>();
   const creative = creatives.find((item) => item.id === selected);
   const ordered = [...creatives].sort((a, b) =>
-    sort === "gross"
-      ? b.gross - a.gross
-      : sort === "returns"
-        ? b.returns / b.orders - a.returns / a.orders
-        : b.retained - a.retained,
+    ranking === "claims"
+      ? Number(Boolean(b.finding)) - Number(Boolean(a.finding))
+      : ranking === "gross"
+        ? b.gross - a.gross
+        : ranking === "returns"
+          ? b.returns / b.orders - a.returns / a.orders
+          : b.retained - a.retained,
   );
   return (
     <>
       <Heading
         title="Creatives"
-        description="Compare purchase ROAS with the revenue retained after returns."
+        description={
+          id === "product"
+            ? "Verify creative claims against approved laptop-fit and capacity specifications."
+            : "Compare purchase ROAS with the revenue retained after returns."
+        }
         actions={<Tag>40% website attribution</Tag>}
       />
       <Card
@@ -401,9 +466,10 @@ export function Creatives() {
         <label className="filters">
           Rank by{" "}
           <select
-            value={sort}
+            value={ranking}
             onChange={(event) => setSort(event.target.value)}
           >
+            <option value="claims">Claims to review</option>
             <option value="retained">Retained ROAS</option>
             <option value="gross">Gross ROAS</option>
             <option value="returns">Return rate</option>
@@ -505,6 +571,7 @@ export function Creatives() {
 }
 
 export function Investigations() {
+  const { persona } = usePersona();
   return (
     <>
       <Heading
@@ -512,7 +579,7 @@ export function Investigations() {
         description="Review hypotheses, evidence quality, and the next action for each finding."
         actions={<Tag>Fixture reports</Tag>}
       />
-      {findings.map((finding) => (
+      {prioritizedFindings(persona.investigations).map((finding) => (
         <article id={finding.id} className="panel report" key={finding.id}>
           <header>
             <div>
@@ -591,6 +658,13 @@ function readDecisions() {
 }
 
 export function Actions() {
+  const { persona } = usePersona();
+  const [scope, setScope] = useState<"all" | "team">("all");
+  const recommended = prioritizedFindings(persona.actions);
+  const visible =
+    scope === "all"
+      ? recommended
+      : recommended.filter((finding) => persona.actions.includes(finding.id));
   const saved = useSyncExternalStore(subscribe, readDecisions, () => "{}");
   const [warning, setWarning] = useState(false);
   let decisions: Record<string, Decision> = {};
@@ -620,16 +694,29 @@ export function Actions() {
         description="Review the corrective actions and simulate an approval decision."
         actions={<Tag>Browser-only decisions</Tag>}
       />
+      <label className="filters">
+        Action scope
+        <select
+          value={scope}
+          onChange={(event) =>
+            setScope(event.target.value === "team" ? "team" : "all")
+          }
+        >
+          <option value="all">All actions</option>
+          <option value="team">My team</option>
+        </select>
+      </label>
       {warning && (
         <p role="alert" className="panel">
           This browser could not save your decision.
         </p>
       )}
-      {findings.map((finding) => (
+      {visible.map((finding) => (
         <article
           className="panel action-card"
           key={finding.id}
           id={`action-${finding.id}`}
+          data-relevant={persona.actions.includes(finding.id) || undefined}
         >
           <div>
             <Tag tone={finding.priority === "High" ? "alert" : "neutral"}>
@@ -685,6 +772,7 @@ export function Actions() {
 }
 
 export function Experiments() {
+  const { id } = usePersona();
   const [target, setTarget] = useState(12);
   const orders = 1250;
   const baseline = 269;
@@ -692,13 +780,21 @@ export function Experiments() {
   const pickup = avoided * 160;
   const retained = avoided * 2150;
   const margin = ((223200 + pickup + retained * 0.3) / 2480000) * 100;
+  const comparison = <CreativeComparison />;
   return (
     <>
       <Heading
         title="Experiments"
-        description="Change an assumption to estimate the impact of fewer website returns."
+        description={
+          id === "ceo"
+            ? "Model contribution margin and retained revenue as website returns change."
+            : id === "growth"
+              ? "Compare the corrected-creative scenario and estimate the effect on website returns."
+              : "Change an assumption to estimate the impact of fewer website returns."
+        }
         actions={<Tag>What-if simulation</Tag>}
       />
+      {id === "growth" && comparison}
       <Card
         title="Website return-rate scenario"
         description="August fixture baseline: 269 returns across 1,250 Shopify orders (21.5%)"
@@ -727,6 +823,13 @@ export function Experiments() {
         </div>
       </Card>
       <div className="metrics" aria-live="polite">
+        {id === "ceo" && (
+          <Metric
+            label="Scenario contribution margin"
+            value={`${margin.toFixed(1)}%`}
+            note="18% target"
+          />
+        )}
         <Metric
           label="Avoided returns"
           value={String(avoided)}
@@ -742,36 +845,15 @@ export function Experiments() {
           value={amount.format(retained)}
           note="₹2,150 per avoided refund"
         />
-        <Metric
-          label="Scenario contribution margin"
-          value={`${margin.toFixed(1)}%`}
-          note="18% target"
-        />
+        {id !== "ceo" && (
+          <Metric
+            label="Scenario contribution margin"
+            value={`${margin.toFixed(1)}%`}
+            note="18% target"
+          />
+        )}
       </div>
-      <Card
-        title="Corrected-creative comparison"
-        description="Two illustrative cohorts of 200 attributed orders each"
-      >
-        <Table
-          headers={["Cohort", "Returned orders", "Return rate"]}
-          caption="Simulated creative cohorts"
-        >
-          <tr>
-            <th scope="row">Historical creative fixture</th>
-            <td>64 / 200</td>
-            <td>32.0%</td>
-          </tr>
-          <tr>
-            <th scope="row">Corrected 15.6-inch claim scenario</th>
-            <td>44 / 200</td>
-            <td>22.0%</td>
-          </tr>
-        </Table>
-        <p className="muted">
-          The simulated 10-point difference illustrates what a future comparison
-          could measure. No live experiment was run.
-        </p>
-      </Card>
+      {id !== "growth" && comparison}
       <Card title="Simulation assumptions">
         <p className="muted">
           The model holds orders and gross website revenue at ₹24.80L. It
@@ -781,6 +863,35 @@ export function Experiments() {
         </p>
       </Card>
     </>
+  );
+}
+
+function CreativeComparison() {
+  return (
+    <Card
+      title="Corrected-creative comparison"
+      description="Two illustrative cohorts of 200 attributed orders each"
+    >
+      <Table
+        headers={["Cohort", "Returned orders", "Return rate"]}
+        caption="Simulated creative cohorts"
+      >
+        <tr>
+          <th scope="row">Historical creative fixture</th>
+          <td>64 / 200</td>
+          <td>32.0%</td>
+        </tr>
+        <tr>
+          <th scope="row">Corrected 15.6-inch claim scenario</th>
+          <td>44 / 200</td>
+          <td>22.0%</td>
+        </tr>
+      </Table>
+      <p className="muted">
+        The simulated 10-point difference illustrates what a future comparison
+        could measure. No live experiment was run.
+      </p>
+    </Card>
   );
 }
 

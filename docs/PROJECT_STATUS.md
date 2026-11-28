@@ -1,9 +1,9 @@
 # Project status
 
-Phase 2.1 refines Hawky Return Intelligence for the Breltz Bags demo across Overview, Returns, Creatives, Investigations, Actions, Experiments, and Sources. The priority brief now surfaces impact and evidence together. The workspace uses updated controls, accessible credit for mock sources, denser tables, and a consistent evidence-to-action hierarchy.
+Phase 2.2 personalizes the shared Breltz workspace for Aditya, Sneha, Farhan, Pooja, and the Product team. The selector updates the briefing, KPIs, recommended actions, investigation order, and mock assistant suggestions without reloading the page. All seven pages remain available. Actions keeps the existing demo approvals and adds My team and All actions views.
 
-Local ESLint, TypeScript, Vitest (2 tests), the Next.js production build, and Playwright (4 tests) passed. Browser coverage includes all seven routes at 1440, 768, and 320 px, dropdowns, colour filtering, creative ranking, assistant responses and focus, approval persistence, and the experiment slider. The viewport test recorded no console errors. Six key text and background pairs measured 5.58:1 or higher.
+Phase 2.1 styles and the Phase 1 /smoke route remain in place. The production build passed before personalization. Local Phase 2.2 lint, TypeScript, four Vitest tests, the production build, and six Playwright tests passed. Coverage includes all five roles, legacy and invalid stored values, reload and navigation persistence, live suggestion changes, action filtering, approvals, the experiment slider, and responsive layouts.
 
-Fixture values, financial calculations, and demo interactions are preserved. The difference between the scenario refund assumption and aggregate website leakage is documented in UI_DESIGN_GUIDELINES.md. Phase 1 smoke verification remains available at /smoke.
+The application uses the existing mock evidence. Reconciled retained website revenue, QC grade counts, and actual reverse-logistics exposure remain unavailable. The persona switcher is a demo presentation preference. Backend business logic and live AI are outside Phase 2.2.
 
-The next gate is user review of Phase 2.1.
+The next gate is user review.

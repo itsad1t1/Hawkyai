@@ -8,6 +8,7 @@ test("navigates the seven-page workspace and uses mock controls", async ({
   await expect(
     page.getByRole("link", { name: "Hawky Return Intelligence overview" }),
   ).toBeVisible();
+  await page.getByLabel("Demo persona").selectOption("ceo");
   await page.getByLabel("Reporting period").selectOption("Jul 2026");
   await expect(page.getByText("₹23.10L")).toBeVisible();
   const nav = page.getByRole("navigation", { name: "Workspace" });
@@ -99,7 +100,7 @@ test("keeps filters and keyboard interactions usable across viewport widths", as
   const persona = page.getByLabel("Demo persona");
   await persona.selectOption({ label: "Aditya · CEO" });
   await page.reload();
-  await expect(persona).toHaveValue("Aditya · CEO");
+  await expect(persona).toHaveValue("ceo");
 
   await page.goto("/creatives");
   await page.getByLabel("Rank by").selectOption("gross");

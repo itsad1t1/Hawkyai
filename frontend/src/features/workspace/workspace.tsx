@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type FormEvent,
-} from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
   Activity,
@@ -25,7 +19,10 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { answerQuestion, personas, sections, type Section } from "./data";
+import { answerQuestion, sections, type Section } from "./data";
+import { usePersona } from "./persona-context";
+import { getPrompts, personaIds, personas } from "./personas";
+import { answerPersonaQuestion } from "./persona-data";
 import {
   Overview,
   Returns,
@@ -57,27 +54,6 @@ const views = {
   sources: Sources,
 };
 
-const personaKey = "hawky-demo-persona";
-const personaChanged = "hawky-demo-persona-changed";
-
-function subscribePersona(listener: () => void) {
-  window.addEventListener(personaChanged, listener);
-  window.addEventListener("storage", listener);
-  return () => {
-    window.removeEventListener(personaChanged, listener);
-    window.removeEventListener("storage", listener);
-  };
-}
-
-function getPersona() {
-  try {
-    const saved = window.localStorage.getItem(personaKey);
-    return personas.find((item) => item === saved) ?? personas[0];
-  } catch {
-    return personas[0];
-  }
-}
-
 function Assistant({
   section,
   onClose,
@@ -94,16 +70,21 @@ function Assistant({
     question: string;
     answer: string;
   }>();
-  const prompts = [
-    "What’s driving returns?",
-    "Which creative retains ROAS?",
-    "How complete is attribution?",
-  ];
+  const { id, persona } = usePersona();
+  const prompts = getPrompts(id, section);
 
   function ask(text: string) {
     const value = text.trim();
     if (!value) return;
-    setExchange({ question: value, answer: answerQuestion(value, section) });
+    const match = [...prompts, ...persona.questions].find(
+      (prompt) => prompt.text.toLowerCase() === value.toLowerCase(),
+    );
+    setExchange({
+      question: value,
+      answer: match
+        ? answerPersonaQuestion(match.topic, id)
+        : answerQuestion(value),
+    });
     setQuestion("");
   }
 
@@ -128,7 +109,8 @@ function Assistant({
         <div>
           <h2>Return assistant</h2>
           <p>
-            Mock answers · {sections.find((item) => item.id === section)?.label}
+            Mock answers · {persona.name} ·{" "}
+            {sections.find((item) => item.id === section)?.label}
           </p>
         </div>
         <button
@@ -146,8 +128,8 @@ function Assistant({
         </p>
         <div className="prompts">
           {prompts.map((prompt) => (
-            <button key={prompt} onClick={() => ask(prompt)}>
-              {prompt}
+            <button key={prompt.text} onClick={() => ask(prompt.text)}>
+              {prompt.text}
               <ArrowRight size={14} />
             </button>
           ))}
@@ -186,12 +168,7 @@ function Assistant({
 export function Workspace({ section }: { section: Section }) {
   const [assistant, setAssistant] = useState(false);
   const [menu, setMenu] = useState(false);
-  const persona = useSyncExternalStore(
-    subscribePersona,
-    getPersona,
-    () => personas[0],
-  );
-  const [localPersona, setLocalPersona] = useState<string>();
+  const { id, ready, persona, selectPersona } = usePersona();
   const assistantButton = useRef<HTMLButtonElement>(null);
   const View = views[section];
   const active = sections.find((item) => item.id === section)?.label;
@@ -237,6 +214,9 @@ export function Workspace({ section }: { section: Section }) {
                 href={`/${id}`}
                 onClick={() => setMenu(false)}
                 aria-current={section === id ? "page" : undefined}
+                data-persona-focus={
+                  ready && persona.focus === id ? "true" : undefined
+                }
               >
                 <Icon size={17} strokeWidth={1.8} />
                 {label}
@@ -274,19 +254,16 @@ export function Workspace({ section }: { section: Section }) {
               <UserRound size={15} aria-hidden="true" />
               <span className="sr-only">Demo persona</span>
               <select
-                value={localPersona ?? persona}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  try {
-                    window.localStorage.setItem(personaKey, value);
-                    window.dispatchEvent(new Event(personaChanged));
-                  } catch {
-                    setLocalPersona(value);
-                  }
-                }}
+                value={ready ? id : ""}
+                disabled={!ready}
+                onChange={(event) => selectPersona(event.target.value)}
+                title={persona.role}
               >
-                {personas.map((persona) => (
-                  <option key={persona}>{persona}</option>
+                {!ready && <option value="">Loading persona…</option>}
+                {personaIds.map((option) => (
+                  <option key={option} value={option}>
+                    {personas[option].label}
+                  </option>
                 ))}
               </select>
             </label>
@@ -304,7 +281,13 @@ export function Workspace({ section }: { section: Section }) {
           </div>
         </div>
         <main className="content" id="workspace-content">
-          <View />
+          {ready ? (
+            <View />
+          ) : (
+            <p className="panel persona-loading" role="status">
+              Loading workspace…
+            </p>
+          )}
           <footer className="workspace-footer">
             <Tag>Mock data</Tag>
             <span>

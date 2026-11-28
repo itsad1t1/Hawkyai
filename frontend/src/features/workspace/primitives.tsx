@@ -1,18 +1,20 @@
 import type { ReactNode } from "react";
 import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 export function Card({
+  anchor,
   title,
   description,
   children,
   className = "",
 }: {
+  anchor?: string;
   title?: string;
   description?: string;
   children: ReactNode;
   className?: string;
 }) {
   return (
-    <section className={`panel ${className}`}>
+    <section id={anchor} className={`panel ${className}`}>
       {title && (
         <div className="panel-heading">
           <h2>{title}</h2>
