@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { SignOutButton } from "@clerk/nextjs";
 import {
   Activity,
   CircleHelp,
@@ -129,11 +130,11 @@ export function Workspace({ section }: { section: Section }) {
             <span className="slash">/</span>
             <strong>{active}</strong>
           </div>
-          <form action="/api/auth/logout" method="post">
-            <button className="secondary-button" type="submit">
+          <SignOutButton redirectUrl="/sign-in">
+            <button className="secondary-button" type="button">
               Sign out
             </button>
-          </form>
+          </SignOutButton>
         </div>
         <main className="content" id="workspace-content">
           <View />

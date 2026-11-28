@@ -1,37 +1,25 @@
+import { SignIn, SignOutButton } from "@clerk/nextjs";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Activity, ArrowRight, LogIn } from "lucide-react";
-import { getGoogleSettings } from "../../lib/auth/google";
-import { getSession, workspaceDestination } from "../../lib/auth/session";
-import styles from "./sign-in.module.css";
+import {
+  getWorkspaceAuth,
+  workspaceDestination,
+} from "../../../lib/auth/session";
+import styles from "../sign-in.module.css";
 
 export const metadata: Metadata = { title: "Sign in" };
 
-const errors = {
-  access:
-    "This Google account does not have access. Try an invited account or contact your workspace administrator.",
-  cancelled: "You cancelled sign-in. You can try again below.",
-  expired: "Your sign-in request expired. Start again below.",
-  provider: "Google sign-in could not be completed. Please try again.",
-  setup:
-    "Google sign-in is being configured. Contact your workspace administrator for access.",
-} as const;
-
-export default async function SignIn({
+export default async function SignInPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string; error?: string }>;
+  searchParams: Promise<{ next?: string }>;
 }) {
   const query = await searchParams;
   const next = workspaceDestination(query.next);
-  if (await getSession()) redirect(next);
-  const ready = Boolean(getGoogleSettings());
-  const message =
-    query.error && Object.hasOwn(errors, query.error)
-      ? errors[query.error as keyof typeof errors]
-      : undefined;
-  const login = "/api/auth/google?" + new URLSearchParams({ next }).toString();
+  const identity = await getWorkspaceAuth();
+  if (identity.status === "member") redirect(next);
   return (
     <div className={styles.page}>
       <header className={styles.header}>
@@ -48,7 +36,7 @@ export default async function SignIn({
             <small>Return Intelligence</small>
           </span>
         </Link>
-        <a className={styles.login} href={ready ? login : "#sign-in"}>
+        <a className={styles.login} href="#sign-in">
           Login <ArrowRight size={16} aria-hidden="true" />
         </a>
       </header>
@@ -86,29 +74,41 @@ export default async function SignIn({
               <LogIn size={21} aria-hidden="true" />
             </span>
             <h2 id="sign-in-heading">Sign in to Hawky</h2>
-            <p>
-              Use your invited Google account to open the Breltz Bags workspace.
-            </p>
-            {ready ? (
-              <a href={login} className={styles.google}>
-                <span className={styles.googleMark} aria-hidden="true">
-                  G
-                </span>
-                Continue with Google
-                <ArrowRight
-                  size={16}
-                  className={styles.googleArrow}
-                  aria-hidden="true"
+            <p>Use your invited account to open the Breltz Bags workspace.</p>
+            {identity.status === "guest" && (
+              <div className={styles.clerk}>
+                <SignIn
+                  path="/sign-in"
+                  routing="path"
+                  forceRedirectUrl={next}
+                  appearance={{
+                    variables: { colorPrimary: "#24201d", borderRadius: "8px" },
+                    elements: {
+                      rootBox: "w-full",
+                      cardBox: "w-full shadow-none",
+                      header: "hidden",
+                    },
+                  }}
                 />
-              </a>
-            ) : (
-              <button className={styles.google} type="button" disabled>
-                Continue with Google
-              </button>
+              </div>
             )}
-            {(message || !ready) && (
-              <p className={styles.notice} role={message ? "alert" : "status"}>
-                {message ?? errors.setup}
+            {identity.status === "denied" && (
+              <>
+                <p className={styles.notice} role="alert">
+                  This account does not have workspace access. Try the address
+                  you were invited with.
+                </p>
+                <SignOutButton redirectUrl="/sign-in">
+                  <button type="button" className={styles.login}>
+                    Use another account
+                  </button>
+                </SignOutButton>
+              </>
+            )}
+            {identity.status === "unconfigured" && (
+              <p className={styles.notice} role="status">
+                Sign-in setup is pending. Contact your workspace administrator
+                for access.
               </p>
             )}
           </section>

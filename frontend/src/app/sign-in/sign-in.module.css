@@ -197,32 +197,13 @@
 .card > p {
   font-size: 15px;
 }
-.google {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 10px;
+.clerk {
   width: 100%;
-  min-height: 49px;
-  margin-top: 24px;
-  padding: 10px 14px;
-  border: 1px solid #dfd4ca;
-  border-radius: 8px;
-  background: #fff;
-  color: #24201d;
-  font-size: 14px;
-  font-weight: 700;
+  min-width: 0;
+  margin: 15px 0 0;
 }
-a.google:hover {
-  background: #fbf1ea;
-}
-.googleMark {
-  color: #2466c5;
-  font-size: 17px;
-  font-weight: 800;
-}
-.googleArrow {
-  margin-left: auto;
+.card button.login {
+  margin-top: 15px;
 }
 .card .notice {
   margin-top: 13px;

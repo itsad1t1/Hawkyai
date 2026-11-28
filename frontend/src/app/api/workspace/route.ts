@@ -1,5 +1,6 @@
 import { SignJWT } from "jose";
-import { getAuthSettings, getSession } from "../../../lib/auth/session";
+import { workspaceOrigin } from "../../../lib/auth/config";
+import { getSession } from "../../../lib/auth/session";
 
 const headers = { "Cache-Control": "no-store" };
 
@@ -59,8 +60,7 @@ export function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const origin = getAuthSettings()?.origin;
-  if (!origin || request.headers.get("origin") !== origin) {
+  if (request.headers.get("origin") !== workspaceOrigin()) {
     return Response.json({ code: "invalid_origin" }, { status: 403, headers });
   }
   if (!request.headers.get("content-type")?.startsWith("application/json")) {

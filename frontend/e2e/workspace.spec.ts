@@ -1,34 +1,12 @@
-import { createHash } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { EncryptJWT } from "jose";
 
-test.beforeEach(async ({ context, baseURL, page }) => {
+const storageState = process.env.HAWKY_E2E_STORAGE_STATE;
+test.use({ storageState });
+test.beforeEach(async ({ page }) => {
   test.skip(
-    Boolean(process.env.SMOKE_FRONTEND_URL?.trim()),
-    "Hosted workspace tests require an invited Google session.",
+    !storageState,
+    "A Clerk test account session is required for workspace browser tests.",
   );
-  const key = createHash("sha256")
-    .update(process.env.HAWKY_E2E_SECRET!)
-    .digest();
-  const value = await new EncryptJWT({
-    sub: "browser-test",
-    email: "test.user@gmail.com",
-  })
-    .setProtectedHeader({ alg: "dir", enc: "A256GCM" })
-    .setIssuer("hawky-return-intelligence")
-    .setAudience("session")
-    .setIssuedAt()
-    .setExpirationTime("15m")
-    .encrypt(key);
-  await context.addCookies([
-    {
-      name: "hawky-session",
-      value,
-      url: baseURL!,
-      httpOnly: true,
-      sameSite: "Lax",
-    },
-  ]);
   // Test the UI against the workspace contract without using a cloud database.
   const decisions: Record<string, string> = {};
   const conversations = new Map<string, string[]>();
