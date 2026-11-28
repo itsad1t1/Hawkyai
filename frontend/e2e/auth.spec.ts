@@ -11,6 +11,11 @@ test("shows the hosted sign-in page and protects a workspace link", async ({
   await expect(
     page.getByRole("link", { name: "Login", exact: true }),
   ).toBeVisible();
+  await expect(
+    page.getByText(
+      "Sign in or create an account to open the Breltz Bags workspace.",
+    ),
+  ).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390,

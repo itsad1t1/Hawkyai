@@ -6,4 +6,4 @@ The application root opens Overview. Phase 1’s smoke page is available at `/sm
 
 User review is the next gate. Backend business services and live AI are scheduled after frontend validation.
 
-The sign-in phase uses Clerk and limits the workspace to accounts with an invited, verified email address. Neon Postgres is attached to the FastAPI project. Intelligence Agent questions and action decisions use the authenticated workspace storage API. The fixture agent still computes demo answers from the bundled records. Older anonymous browser data has no account association and is not imported.
+The sign-in phase uses Clerk. Any signed-in account can access the demo, and saved records are scoped to each account. Neon Postgres is attached to the FastAPI project. Intelligence Agent questions and action decisions use the authenticated workspace storage API. The fixture agent still computes demo answers from the bundled records. Older anonymous browser data has no account association and is not imported.

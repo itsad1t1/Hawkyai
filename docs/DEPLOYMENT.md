@@ -18,9 +18,9 @@ Vercel Git deployments run independently of the GitHub Actions checks. The hoste
 
 Connect the Clerk Marketplace integration to the frontend project. It manages `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` for the connected environments. Use Clerk development keys for a Vercel preview on the default domain. A Clerk production instance requires a custom domain you control and Clerk's production keys.
 
-Set `HAWKY_APP_ORIGIN` in production to the canonical HTTPS frontend origin with no trailing slash. Vercel preview deployments use their deployment URL if no origin is configured. Configure `HAWKY_ALLOWED_EMAILS` with the verified email addresses invited to the workspace. Enable Clerk's restricted sign-up mode before admitting customer accounts.
+Set `HAWKY_APP_ORIGIN` in production to the canonical HTTPS frontend origin with no trailing slash. Vercel preview deployments use their deployment URL if no origin is configured. Clerk authenticated accounts can access the demo. Account data is isolated by Clerk user ID.
 
-Verify an invited member can sign in, save a question and a decision, and sign out. Verify an uninvited account is denied. The public /smoke endpoint remains available. The authenticated browser suite can use `HAWKY_E2E_STORAGE_STATE` pointing to a Playwright storage state for a Clerk test account in the configured environment. Keep the file outside the repository.
+Verify a new account can sign in, save a question and a decision, and sign out. Confirm that a signed-out session cannot read saved records. The public /smoke endpoint remains available. The authenticated browser suite can use `HAWKY_E2E_STORAGE_STATE` pointing to a Playwright storage state for a Clerk test account in the configured environment. Keep the file outside the repository.
 
 [Clerk deployment on Vercel](https://clerk.com/docs/guides/development/deployment/vercel)
 

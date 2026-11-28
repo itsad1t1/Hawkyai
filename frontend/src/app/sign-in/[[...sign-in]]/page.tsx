@@ -1,4 +1,4 @@
-import { SignIn, SignOutButton } from "@clerk/nextjs";
+import { SignIn } from "@clerk/nextjs";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -74,7 +74,9 @@ export default async function SignInPage({
               <LogIn size={21} aria-hidden="true" />
             </span>
             <h2 id="sign-in-heading">Sign in to Hawky</h2>
-            <p>Use your invited account to open the Breltz Bags workspace.</p>
+            <p>
+              Sign in or create an account to open the Breltz Bags workspace.
+            </p>
             {identity.status === "guest" && (
               <div className={styles.clerk}>
                 <SignIn
@@ -91,19 +93,6 @@ export default async function SignInPage({
                   }}
                 />
               </div>
-            )}
-            {identity.status === "denied" && (
-              <>
-                <p className={styles.notice} role="alert">
-                  This account does not have workspace access. Try the address
-                  you were invited with.
-                </p>
-                <SignOutButton redirectUrl="/sign-in">
-                  <button type="button" className={styles.login}>
-                    Use another account
-                  </button>
-                </SignOutButton>
-              </>
             )}
             {identity.status === "unconfigured" && (
               <p className={styles.notice} role="status">
