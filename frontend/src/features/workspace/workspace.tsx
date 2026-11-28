@@ -1,10 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+} from "react";
 import Link from "next/link";
 import {
   Activity,
-  UserRound,
   ArrowRight,
   CircleHelp,
   Clapperboard,
@@ -19,28 +24,16 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
+import { answerQuestion, personas, sections, type Section } from "./data";
 import {
-  answerQuestion,
-  getOverview,
-  rate,
-  sections,
-  type Section,
-} from "./data";
-import { usePersona } from "./persona-context";
-import { getPrompts, personaIds, personas } from "./personas";
-import { answerPersonaQuestion } from "./persona-data";
-import { Investigations, Actions, Experiments, Sources } from "./views";
-import { Overview } from "./overview-view";
-import { Returns } from "./returns-view";
-import { Creatives } from "./creatives-view";
-import {
-  ReportingControls,
-  hasCohort,
-  hasFilters,
-  selectedChannels,
-  useReporting,
-  websiteOnly,
-} from "./reporting";
+  Overview,
+  Returns,
+  Creatives,
+  Investigations,
+  Actions,
+  Experiments,
+  Sources,
+} from "./views";
 
 import { Tag } from "./primitives";
 
@@ -63,6 +56,27 @@ const views = {
   sources: Sources,
 };
 
+const personaKey = "hawky-demo-persona";
+const personaChanged = "hawky-demo-persona-changed";
+
+function subscribePersona(listener: () => void) {
+  window.addEventListener(personaChanged, listener);
+  window.addEventListener("storage", listener);
+  return () => {
+    window.removeEventListener(personaChanged, listener);
+    window.removeEventListener("storage", listener);
+  };
+}
+
+function getPersona() {
+  try {
+    const saved = window.localStorage.getItem(personaKey);
+    return personas.find((item) => item === saved) ?? personas[0];
+  } catch {
+    return personas[0];
+  }
+}
+
 function Assistant({
   section,
   onClose,
@@ -78,56 +92,17 @@ function Assistant({
   const [exchange, setExchange] = useState<{
     question: string;
     answer: string;
-    scope: string;
   }>();
-  const { id, persona } = usePersona();
-  const { report } = useReporting();
-  const scope = JSON.stringify({ id, ...report });
-  const prompts = getPrompts(id, section);
+  const prompts = [
+    "What’s driving returns?",
+    "Which creative retains ROAS?",
+    "How complete is attribution?",
+  ];
 
   function ask(text: string) {
     const value = text.trim();
     if (!value) return;
-    const match = [...prompts, ...persona.questions].find(
-      (prompt) => prompt.text.toLowerCase() === value.toLowerCase(),
-    );
-    const topic = match?.topic;
-    const overview = getOverview(report.period);
-    let answer: string;
-    if (
-      !hasCohort(report) &&
-      websiteOnly(report) &&
-      (topic === "financial" || topic === "margin")
-    ) {
-      answer =
-        topic === "financial"
-          ? `The ${report.period} Shopify fixture shows ${overview.leakage} in reported refund exposure. Reconciled net retained revenue is unavailable.`
-          : `The ${report.period} reported contribution margin is ${overview.margin}, ${(18 - Number.parseFloat(overview.margin)).toFixed(1)} percentage points below 18%.`;
-    } else if (
-      !hasCohort(report) &&
-      /channel|amazon|myntra|shopify/i.test(value) &&
-      !topic
-    ) {
-      answer =
-        selectedChannels(report)
-          .map(
-            (channel) =>
-              `${channel.name}: ${channel.returns} / ${channel.orders} returned (${rate(channel.returns, channel.orders)}%).`,
-          )
-          .join(" ") + " Marketplace counts are aggregate.";
-    } else if (report.period === "Jul 2026") {
-      answer =
-        "This answer needs August-only evidence. July supports website and channel aggregates, with no creative, complaint, SKU, or customer detail.";
-    } else if (
-      hasFilters(report) &&
-      (!websiteOnly(report) || hasCohort(report))
-    ) {
-      answer =
-        "The mock evidence does not support this question for the selected filters. See the relevant breakdown or reset reporting for the August fixture.";
-    } else {
-      answer = topic ? answerPersonaQuestion(topic, id) : answerQuestion(value);
-    }
-    setExchange({ question: value, answer, scope });
+    setExchange({ question: value, answer: answerQuestion(value, section) });
     setQuestion("");
   }
 
@@ -152,8 +127,7 @@ function Assistant({
         <div>
           <h2>Return assistant</h2>
           <p>
-            Mock answers · {persona.name} · {report.period} ·{" "}
-            {sections.find((item) => item.id === section)?.label}
+            Mock answers · {sections.find((item) => item.id === section)?.label}
           </p>
         </div>
         <button
@@ -171,14 +145,14 @@ function Assistant({
         </p>
         <div className="prompts">
           {prompts.map((prompt) => (
-            <button key={prompt.text} onClick={() => ask(prompt.text)}>
-              {prompt.text}
+            <button key={prompt} onClick={() => ask(prompt)}>
+              {prompt}
               <ArrowRight size={14} />
             </button>
           ))}
         </div>
         <div aria-live="polite">
-          {exchange?.scope === scope && (
+          {exchange && (
             <>
               <p className="question">{exchange.question}</p>
               <p className="answer">{exchange.answer}</p>
@@ -211,7 +185,12 @@ function Assistant({
 export function Workspace({ section }: { section: Section }) {
   const [assistant, setAssistant] = useState(false);
   const [menu, setMenu] = useState(false);
-  const { id, ready, persona, selectPersona } = usePersona();
+  const persona = useSyncExternalStore(
+    subscribePersona,
+    getPersona,
+    () => personas[0],
+  );
+  const [localPersona, setLocalPersona] = useState<string>();
   const assistantButton = useRef<HTMLButtonElement>(null);
   const View = views[section];
   const active = sections.find((item) => item.id === section)?.label;
@@ -257,9 +236,6 @@ export function Workspace({ section }: { section: Section }) {
                 href={`/${id}`}
                 onClick={() => setMenu(false)}
                 aria-current={section === id ? "page" : undefined}
-                data-persona-focus={
-                  ready && persona.focus === id ? "true" : undefined
-                }
               >
                 <Icon size={17} strokeWidth={1.8} />
                 {label}
@@ -294,19 +270,21 @@ export function Workspace({ section }: { section: Section }) {
           </div>
           <div className="top-actions">
             <label className="persona">
-              <UserRound size={15} aria-hidden="true" />
               <span className="sr-only">Demo persona</span>
               <select
-                value={ready ? id : ""}
-                disabled={!ready}
-                onChange={(event) => selectPersona(event.target.value)}
-                title={persona.role}
+                value={localPersona ?? persona}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  try {
+                    window.localStorage.setItem(personaKey, value);
+                    window.dispatchEvent(new Event(personaChanged));
+                  } catch {
+                    setLocalPersona(value);
+                  }
+                }}
               >
-                {!ready && <option value="">Loading persona…</option>}
-                {personaIds.map((option) => (
-                  <option key={option} value={option}>
-                    {personas[option].label}
-                  </option>
+                {personas.map((persona) => (
+                  <option key={persona}>{persona}</option>
                 ))}
               </select>
             </label>
@@ -324,16 +302,7 @@ export function Workspace({ section }: { section: Section }) {
           </div>
         </div>
         <main className="content" id="workspace-content">
-          {ready ? (
-            <>
-              <ReportingControls />
-              <View />
-            </>
-          ) : (
-            <p className="panel persona-loading" role="status">
-              Loading workspace…
-            </p>
-          )}
+          <View />
           <footer className="workspace-footer">
             <Tag>Mock data</Tag>
             <span>

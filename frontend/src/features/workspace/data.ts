@@ -195,16 +195,15 @@ export const findings = [
     success:
       "Verify listing specifications and monitor channel returns after updates.",
   },
+];
+
+export const personas = [
+  "Sneha · Head of Growth",
+  "Aditya · CEO",
+  "Farhan · Operations",
+  "Pooja · Customer Experience",
+  "Product team",
 ] as const;
-
-export type FindingId = (typeof findings)[number]["id"];
-
-export const augustWebsite = {
-  rto: 52,
-  gradeA: 78,
-  first: { orders: 820, returns: 205 },
-  repeat: { orders: 430, returns: 64 },
-};
 
 export const sources = [
   {
@@ -245,7 +244,7 @@ export const sources = [
   },
 ];
 
-export function answerQuestion(question: string) {
+export function answerQuestion(question: string, section: Section) {
   const text = question.toLowerCase();
   if (/source|coverage|attribut/.test(text))
     return "Shopify source attribution is 40% in the demo. Amazon and Myntra use aggregate reports. See Sources for coverage and limitations.";
@@ -253,7 +252,7 @@ export function answerQuestion(question: string) {
     return "Fits your workday shows 4.8× gross ROAS and 3.2× retained ROAS in the attributed mock cohort. Everyday carry retains 3.3×. See Creatives for cohort counts and claim details.";
   if (/return|laptop|fit|main|why/.test(text))
     return "Laptop fit leads the August Shopify fixture with 88 returns. The 16-inch ad claim exceeds the approved 15.6-inch spec. This is a hypothesis, and incomplete attribution limits confidence.";
-  if (/experiment|scenario|saving/.test(text))
+  if (section === "experiments" || /experiment|scenario|saving/.test(text))
     return "The experiment models avoided returns and pickup savings at ₹160 each. These estimates depend on the selected return-rate assumption.";
   return "This demo has fixture answers about return reasons, creative ROAS, attribution, and scenarios. Try one of the suggested questions.";
 }

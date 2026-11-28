@@ -1,20 +1,18 @@
 import type { ReactNode } from "react";
 import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 export function Card({
-  anchor,
   title,
   description,
   children,
   className = "",
 }: {
-  anchor?: string;
   title?: string;
   description?: string;
   children: ReactNode;
   className?: string;
 }) {
   return (
-    <section id={anchor} className={`panel ${className}`}>
+    <section className={`panel ${className}`}>
       {title && (
         <div className="panel-heading">
           <h2>{title}</h2>
@@ -48,7 +46,7 @@ export function Metric({
   tone?: "good" | "alert";
 }) {
   return (
-    <Card className={["metric", tone].filter(Boolean).join(" ")}>
+    <Card className="metric">
       <p>{label}</p>
       <strong>{value}</strong>
       <span className={tone ?? ""}>
