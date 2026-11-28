@@ -38,26 +38,32 @@ Change = Annotated[AddQuestion | SetDecision, Field(discriminator="kind")]
 def actor(
     authorization: Annotated[HTTPAuthorizationCredentials | None, Depends(credentials)],
 ) -> str:
-    key = os.getenv("HAWKY_WORKSPACE_SECRET", "")
-    if not authorization or len(key) < 32:
+    if not authorization:
         raise HTTPException(401, "Authentication required")
-    try:
-        claims = jwt.decode(
-            authorization.credentials,
-            key,
-            algorithms=["HS256"],
-            issuer="hawky-web",
-            audience="hawky-workspace",
-            options={"require": ["exp", "iat", "sub"]},
-        )
-        if (
-            not 1 <= len(claims["sub"]) <= 255
-            or not 0 < claims["exp"] - claims["iat"] <= 60
-        ):
-            raise jwt.InvalidTokenError("Invalid account or token lifetime")
-        return claims["sub"]
-    except (jwt.InvalidTokenError, TypeError) as error:
-        raise HTTPException(401, "Authentication required") from error
+    for variable, audience, prefix in (
+        ("HAWKY_WORKSPACE_SECRET", "hawky-workspace", ""),
+        ("HAWKY_WORKSPACE_PREVIEW_SECRET", "hawky-workspace-preview", "preview:"),
+    ):
+        key = os.getenv(variable, "")
+        if len(key) < 32:
+            continue
+        try:
+            claims = jwt.decode(
+                authorization.credentials,
+                key,
+                algorithms=["HS256"],
+                issuer="hawky-web",
+                audience=audience,
+                options={"require": ["exp", "iat", "sub"]},
+            )
+            if (
+                1 <= len(claims["sub"]) <= 255
+                and 0 < claims["exp"] - claims["iat"] <= 60
+            ):
+                return prefix + claims["sub"]
+        except (jwt.InvalidTokenError, TypeError):
+            continue
+    raise HTTPException(401, "Authentication required")
 
 
 @contextmanager

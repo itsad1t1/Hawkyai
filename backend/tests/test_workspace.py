@@ -47,20 +47,22 @@ def test_workspace_rejects_wrong_audience_and_expired_tokens(monkeypatch):
 )
 def test_neon_saves_workspace_state_only_for_the_authenticated_account(monkeypatch):
     key = secrets.token_urlsafe(48)
+    preview_key = secrets.token_urlsafe(48)
     monkeypatch.setenv("HAWKY_WORKSPACE_SECRET", key)
+    monkeypatch.setenv("HAWKY_WORKSPACE_PREVIEW_SECRET", preview_key)
     owner, other = (f"smoke-{uuid4()}" for _ in range(2))
 
-    def auth(subject):
+    def auth(subject, preview=False):
         now = datetime.now(UTC)
         token = jwt.encode(
             {
                 "sub": subject,
                 "iss": "hawky-web",
-                "aud": "hawky-workspace",
+                "aud": "hawky-workspace-preview" if preview else "hawky-workspace",
                 "iat": now,
                 "exp": now + timedelta(seconds=30),
             },
-            key,
+            preview_key if preview else key,
             algorithm="HS256",
         )
         return {"Authorization": f"Bearer {token}"}
@@ -92,6 +94,19 @@ def test_neon_saves_workspace_state_only_for_the_authenticated_account(monkeypat
                 client.post(route, headers=auth(owner), json=decision).status_code
                 == 200
             )
+            assert client.get(route, headers=auth(owner, preview=True)).json() == {
+                "conversations": [],
+                "decisions": {},
+            }
+            assert (
+                client.post(
+                    route, headers=auth(owner, preview=True), json=question
+                ).status_code
+                == 200
+            )
+            assert client.get(route, headers=auth(owner, preview=True)).json()[
+                "conversations"
+            ][0]["questions"] == [question["question"]]
             assert client.get(route, headers=auth(owner)).json() == {
                 "conversations": [
                     {
@@ -117,9 +132,10 @@ def test_neon_saves_workspace_state_only_for_the_authenticated_account(monkeypat
         with psycopg.connect(
             os.environ["DATABASE_URL"], connect_timeout=10
         ) as connection:
+            subjects = (owner, f"preview:{owner}")
             connection.execute(
-                "DELETE FROM hawky_questions WHERE subject = %s", (owner,)
+                "DELETE FROM hawky_questions WHERE subject IN (%s, %s)", subjects
             )
             connection.execute(
-                "DELETE FROM hawky_decisions WHERE subject = %s", (owner,)
+                "DELETE FROM hawky_decisions WHERE subject IN (%s, %s)", subjects
             )

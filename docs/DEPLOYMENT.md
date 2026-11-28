@@ -30,4 +30,6 @@ Neon supplies `DATABASE_URL` to the FastAPI project. Run `python -m app.migrate`
 
 Set the same randomly generated `HAWKY_WORKSPACE_SECRET` of at least 32 characters as a server-only secret on both Vercel projects. Next.js uses it for short-lived requests to FastAPI. The database credentials belong only on FastAPI.
 
+For a hosted demo that uses the existing backend, set a separate secret as `HAWKY_WORKSPACE_SECRET` on the frontend Preview environment and `HAWKY_WORKSPACE_PREVIEW_SECRET` on the backend Production environment. Demo requests use their own token audience and FastAPI stores their records under a separate account prefix.
+
 To verify the storage API against an isolated Neon database, run `HAWKY_TEST_NEON=1 python -m pytest tests/test_workspace.py` with the migration applied. The integration test creates uniquely identified fixture accounts and removes its records.

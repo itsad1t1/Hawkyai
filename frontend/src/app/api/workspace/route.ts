@@ -23,7 +23,11 @@ async function forward(request: Request, body?: string) {
     const token = await new SignJWT({})
       .setProtectedHeader({ alg: "HS256" })
       .setIssuer("hawky-web")
-      .setAudience("hawky-workspace")
+      .setAudience(
+        process.env.VERCEL_ENV === "preview"
+          ? "hawky-workspace-preview"
+          : "hawky-workspace",
+      )
       .setSubject(session.subject)
       .setIssuedAt()
       .setExpirationTime("30s")
