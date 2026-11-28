@@ -8,7 +8,9 @@ import {
   ChartNoAxesCombined,
   Check,
   Film,
-  Layers3,
+  ChevronDown,
+  FileText,
+  Wallet,
   ShieldCheck,
 } from "lucide-react";
 import {
@@ -75,11 +77,15 @@ export function Overview() {
             <ChartNoAxesCombined size={17} /> Priority investigation · August
             fixture
           </div>
-          <h2>Start with the Commuter 28L laptop-fit claim.</h2>
+          <h2>The Commuter 28L ad overstates laptop fit.</h2>
           <p>
             The creative advertises 16-inch compatibility. The approved spec is
             15.6 inches.
           </p>
+          <div className="brief-impact">
+            <strong>{findings[0].counts}</strong>
+            <span>{findings[0].exposure}</span>
+          </div>
         </div>
         <Link href="/investigations#fit" className="primary-button">
           View investigation <ArrowRight size={16} />
@@ -132,40 +138,38 @@ export function Overview() {
                 data={trend}
                 margin={{ top: 10, right: 15, bottom: 0, left: -10 }}
               >
-                <defs>
-                  <linearGradient id="warm-area" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#f06a49" stopOpacity={0.23} />
-                    <stop
-                      offset="100%"
-                      stopColor="#f06a49"
-                      stopOpacity={0.01}
-                    />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid vertical={false} stroke="#ece5dc" />
+                <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
                 <XAxis
                   dataKey="reading"
                   tickLine={false}
                   axisLine={false}
-                  tick={{ fontSize: 11, fill: "#6a6158" }}
+                  tick={{ fontSize: 11, fill: "var(--muted)" }}
                 />
                 <YAxis
                   domain={[0, 30]}
                   tickLine={false}
                   axisLine={false}
-                  tick={{ fontSize: 11, fill: "#6a6158" }}
+                  tick={{ fontSize: 11, fill: "var(--muted)" }}
                   tickFormatter={(value) => `${value}%`}
                 />
-                <Tooltip formatter={(value) => [`${value}%`, "Return rate"]} />
+                <Tooltip
+                  contentStyle={{
+                    background: "var(--surface)",
+                    border: "1px solid var(--line)",
+                    borderRadius: "var(--control-radius)",
+                    fontSize: 12,
+                  }}
+                  formatter={(value) => [`${value}%`, "Return rate"]}
+                />
                 <ReferenceLine y={12} stroke="#82766c" strokeDasharray="4 4" />
                 <Area
                   type="monotone"
                   dataKey="value"
-                  stroke="#d55034"
+                  stroke="var(--chart-ink)"
                   strokeWidth={2.5}
-                  fill="url(#warm-area)"
+                  fill="var(--chart-fill)"
                   isAnimationActive={false}
-                  dot={{ r: 3, fill: "#d55034", strokeWidth: 0 }}
+                  dot={{ r: 3, fill: "var(--chart-ink)", strokeWidth: 0 }}
                 />
               </AreaChart>
             </ResponsiveContainer>
@@ -419,17 +423,22 @@ export function Creatives() {
             <tr key={item.id}>
               <th scope="row">
                 <button
-                  className="text-button"
+                  className="text-button creative-button"
                   aria-pressed={selected === item.id}
                   onClick={() =>
                     setSelected(selected === item.id ? undefined : item.id)
                   }
                 >
-                  <Film size={17} /> {item.name}
+                  <span className="creative-thumb" aria-hidden="true">
+                    <Film size={16} />
+                  </span>
+                  <span>
+                    {item.name}
+                    <small>
+                      {item.creator} · {item.format}
+                    </small>
+                  </span>
                 </button>
-                <small>
-                  {item.creator} · {item.format}
-                </small>
               </th>
               <td>{item.gross.toFixed(1)}×</td>
               <td>{item.retained.toFixed(1)}×</td>
@@ -460,13 +469,19 @@ export function Creatives() {
       </Card>
       {creative ? (
         <Card title={creative.name} description={creative.id}>
-          <div className="target-row">
-            <span>Creative claim</span>
-            <strong>{creative.claim}</strong>
-          </div>
-          <div className="target-row">
-            <span>Approved specification</span>
-            <strong>{creative.approved}</strong>
+          <div className="claim-grid">
+            <div
+              className={
+                creative.finding === "fit" ? "claim-mismatch" : undefined
+              }
+            >
+              <span>Creative claim</span>
+              <strong>{creative.claim}</strong>
+            </div>
+            <div>
+              <span>Approved specification</span>
+              <strong>{creative.approved}</strong>
+            </div>
           </div>
           {creative.finding && (
             <Link
@@ -508,11 +523,14 @@ export function Investigations() {
               {finding.priority} priority
             </Tag>
           </header>
+          <div className="report-impact">
+            <Wallet size={16} aria-hidden="true" />
+            <strong>{finding.exposure}</strong>
+          </div>
           <div className="report-evidence">
             <div>
               <h3>Observed in the fixture</h3>
               <p>{finding.counts}</p>
-              <p>{finding.exposure}</p>
               <p>{finding.roas}</p>
             </div>
             <div>
@@ -522,7 +540,11 @@ export function Investigations() {
             </div>
           </div>
           <details>
-            <summary>Supporting records</summary>
+            <summary>
+              <FileText size={15} aria-hidden="true" /> Supporting records (
+              {finding.records.length}){" "}
+              <ChevronDown size={16} aria-hidden="true" />
+            </summary>
             <ul>
               {finding.records.map((record) => (
                 <li key={record}>{record}</li>
@@ -775,7 +797,11 @@ export function Sources() {
           <Card className="source" key={source.name}>
             <div className="source-top">
               <span className="source-icon">
-                <Layers3 size={18} />
+                <span aria-hidden="true">
+                  {source.name === "Returns QC"
+                    ? "QC"
+                    : source.name.slice(0, 2)}
+                </span>
               </span>
               <Tag>{source.coverage}</Tag>
             </div>

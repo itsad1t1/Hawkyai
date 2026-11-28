@@ -1,7 +1,9 @@
 # Project status
 
-Phase 2 is ready for customer workspace review. Hawky Return Intelligence provides seven workspace pages for Breltz Bags. The UI reads typed fixtures and includes a mock assistant, a browser-local decision workflow, and a what-if scenario.
+Phase 2.1 refines Hawky Return Intelligence for the Breltz Bags demo across Overview, Returns, Creatives, Investigations, Actions, Experiments, and Sources. The priority brief now surfaces impact and evidence together. The workspace uses updated controls, accessible credit for mock sources, denser tables, and a consistent evidence-to-action hierarchy.
 
-The application root opens Overview. Phase 1’s smoke page is available at `/smoke` and still verifies the real Next.js-to-FastAPI health request. Vercel hosted connectivity passed during Phase 1. The Vercel Git integration was still pending when Phase 2 began.
+Local ESLint, TypeScript, Vitest (2 tests), the Next.js production build, and Playwright (4 tests) passed. Browser coverage includes all seven routes at 1440, 768, and 320 px, dropdowns, colour filtering, creative ranking, assistant responses and focus, approval persistence, and the experiment slider. The viewport test recorded no console errors. Six key text and background pairs measured 5.58:1 or higher.
 
-User review is the next gate. Backend business services and live AI are scheduled after frontend validation.
+Fixture values, financial calculations, and demo interactions are preserved. The difference between the scenario refund assumption and aggregate website leakage is documented in UI_DESIGN_GUIDELINES.md. Phase 1 smoke verification remains available at /smoke.
+
+The next gate is user review of Phase 2.1.

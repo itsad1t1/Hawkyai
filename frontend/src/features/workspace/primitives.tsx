@@ -46,7 +46,7 @@ export function Metric({
   tone?: "good" | "alert";
 }) {
   return (
-    <Card className="metric">
+    <Card className={["metric", tone].filter(Boolean).join(" ")}>
       <p>{label}</p>
       <strong>{value}</strong>
       <span className={tone ?? ""}>

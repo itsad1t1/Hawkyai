@@ -10,6 +10,7 @@ import {
 import Link from "next/link";
 import {
   Activity,
+  UserRound,
   ArrowRight,
   CircleHelp,
   Clapperboard,
@@ -270,6 +271,7 @@ export function Workspace({ section }: { section: Section }) {
           </div>
           <div className="top-actions">
             <label className="persona">
+              <UserRound size={15} aria-hidden="true" />
               <span className="sr-only">Demo persona</span>
               <select
                 value={localPersona ?? persona}
