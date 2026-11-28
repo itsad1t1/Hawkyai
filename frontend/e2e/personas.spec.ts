@@ -57,9 +57,19 @@ test("personalizes one dashboard and its assistant for all five personas", async
   const assistant = page.getByRole("complementary", {
     name: "Return assistant",
   });
+  const evidenceTitles = {
+    ceo: "Channel return rates",
+    growth: "Creative ranking",
+    operations: "SKU return rates",
+    cx: "Customer return evidence",
+    product: "Specification checks",
+  };
   for (const [id, heading, metric, prompt, finding, answer] of roles) {
     await selector.selectOption(id);
     await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+    await expect(
+      page.getByRole("table", { name: evidenceTitles[id] }),
+    ).toBeVisible();
     await expect(
       page.locator(".persona-metrics").getByText(metric, { exact: true }),
     ).toBeVisible();

@@ -194,3 +194,62 @@ export function answerPersonaQuestion(
       return "Shopify source attribution is 40% in the demo. Amazon and Myntra use aggregate reports. See Sources for coverage and limitations.";
   }
 }
+
+export function overviewEvidence(
+  id: PersonaId,
+  period: Period,
+): {
+  title: string;
+  columns: [string, string];
+  rows: Array<[string, string]>;
+} {
+  switch (id) {
+    case "growth":
+      return {
+        title: "Creative ranking",
+        columns: ["Creative", "Retained ROAS"],
+        rows: [...creatives]
+          .sort((a, b) => b.retained - a.retained)
+          .map((creative) => [
+            creative.name,
+            `${creative.retained.toFixed(1)}×`,
+          ]),
+      };
+    case "operations":
+      return {
+        title: "SKU return rates",
+        columns: ["Shopify SKU", "Return rate"],
+        rows: [...products]
+          .sort((a, b) => b.returns / b.orders - a.returns / a.orders)
+          .slice(0, 3)
+          .map((product) => [
+            product.sku,
+            `${rate(product.returns, product.orders)}%`,
+          ]),
+      };
+    case "cx":
+      return {
+        title: "Customer return evidence",
+        columns: ["Website reason", "Returns"],
+        rows: reasons.map((reason) => [reason.name, String(reason.value)]),
+      };
+    case "product":
+      return {
+        title: "Specification checks",
+        columns: ["Published claim", "Approved specification"],
+        rows: [
+          [workday.claim, workday.approved],
+          ["Myntra listing · 30L", "Commuter specification · 28L"],
+        ],
+      };
+    case "ceo":
+      return {
+        title: "Channel return rates",
+        columns: ["Sales channel", "Return rate"],
+        rows: getOverview(period).channels.map((channel) => [
+          channel.name,
+          `${rate(channel.returns, channel.orders)}%`,
+        ]),
+      };
+  }
+}

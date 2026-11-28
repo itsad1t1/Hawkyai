@@ -1157,3 +1157,11 @@ details ul {
   font-size: 12px;
   margin-bottom: calc(-1 * var(--space-2));
 }
+
+.persona-evidence :is(th, td) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.persona-evidence .muted {
+  margin-block: var(--space-2);
+}

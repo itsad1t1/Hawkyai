@@ -37,6 +37,7 @@ import { Card, Heading, Metric, Table, Tag } from "./primitives";
 import { usePersona } from "./persona-context";
 import {
   answerPersonaQuestion,
+  overviewEvidence,
   overviewMetrics,
   prioritizedFindings,
 } from "./persona-data";
@@ -54,6 +55,7 @@ export function Overview() {
     ordered.find((finding) => finding.id === persona.priority) ?? ordered[0];
   const [period, setPeriod] = useState<Period>("Aug 2026");
   const data = getOverview(period);
+  const evidence = overviewEvidence(id, period);
   const shopify = data.channels[0];
   const trend = data.trend.map((value, index) => ({
     reading: `W${index + 1}`,
@@ -114,7 +116,21 @@ export function Overview() {
             {priority.action} <ArrowRight size={16} />
           </Link>
         </Card>
-        <Card title="Evidence for your role" description="August mock evidence">
+        <Card
+          className="persona-evidence"
+          title={evidence.title}
+          description={
+            id === "ceo" ? `${period} · Mock evidence` : "August mock evidence"
+          }
+        >
+          <Table headers={evidence.columns} caption={evidence.title}>
+            {evidence.rows.map(([label, value]) => (
+              <tr key={label}>
+                <th scope="row">{label}</th>
+                <td>{value}</td>
+              </tr>
+            ))}
+          </Table>
           <p className="muted">{answerPersonaQuestion(persona.evidence, id)}</p>
           <Link
             className="text-button"
