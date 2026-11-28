@@ -11,6 +11,7 @@ test("navigates the seven-page workspace and uses mock controls", async ({
   await page.getByLabel("Demo persona").selectOption("ceo");
   await page.getByLabel("Reporting period").selectOption("Jul 2026");
   await expect(page.getByText("₹23.10L")).toBeVisible();
+  await page.getByRole("button", { name: "Reset reporting" }).click();
   const nav = page.getByRole("navigation", { name: "Workspace" });
   for (const label of [
     "Returns",
@@ -71,7 +72,8 @@ test("keeps filters and keyboard interactions usable across viewport widths", as
     if (message.type() === "error") browserErrors.push(message.text());
   });
 
-  for (const width of [1440, 768, 320]) {
+  test.setTimeout(90_000);
+  for (const width of [1440, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
     for (const route of [
       "overview",
@@ -93,6 +95,7 @@ test("keeps filters and keyboard interactions usable across viewport widths", as
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/returns");
+  await page.getByRole("button", { name: "Products and SKUs" }).click();
   await page.getByRole("combobox", { name: /Colour/ }).selectOption("Onyx");
   await expect(
     page.getByRole("table", { name: "Product returns" }).locator("tbody tr"),
@@ -104,7 +107,9 @@ test("keeps filters and keyboard interactions usable across viewport widths", as
 
   await page.goto("/creatives");
   await page.getByLabel("Rank by").selectOption("gross");
-  const creative = page.getByRole("button", { name: /Fits your workday/ });
+  const creative = page
+    .getByRole("table", { name: "Creative rankings" })
+    .getByRole("button", { name: /Fits your workday/ });
   await creative.focus();
   await expect(creative).toBeFocused();
   expect(

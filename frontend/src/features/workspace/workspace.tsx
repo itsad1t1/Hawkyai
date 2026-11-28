@@ -19,19 +19,28 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { answerQuestion, sections, type Section } from "./data";
+import {
+  answerQuestion,
+  getOverview,
+  rate,
+  sections,
+  type Section,
+} from "./data";
 import { usePersona } from "./persona-context";
 import { getPrompts, personaIds, personas } from "./personas";
 import { answerPersonaQuestion } from "./persona-data";
+import { Investigations, Actions, Experiments, Sources } from "./views";
+import { Overview } from "./overview-view";
+import { Returns } from "./returns-view";
+import { Creatives } from "./creatives-view";
 import {
-  Overview,
-  Returns,
-  Creatives,
-  Investigations,
-  Actions,
-  Experiments,
-  Sources,
-} from "./views";
+  ReportingControls,
+  hasCohort,
+  hasFilters,
+  selectedChannels,
+  useReporting,
+  websiteOnly,
+} from "./reporting";
 
 import { Tag } from "./primitives";
 
@@ -69,8 +78,11 @@ function Assistant({
   const [exchange, setExchange] = useState<{
     question: string;
     answer: string;
+    scope: string;
   }>();
   const { id, persona } = usePersona();
+  const { report } = useReporting();
+  const scope = JSON.stringify({ id, ...report });
   const prompts = getPrompts(id, section);
 
   function ask(text: string) {
@@ -79,12 +91,43 @@ function Assistant({
     const match = [...prompts, ...persona.questions].find(
       (prompt) => prompt.text.toLowerCase() === value.toLowerCase(),
     );
-    setExchange({
-      question: value,
-      answer: match
-        ? answerPersonaQuestion(match.topic, id)
-        : answerQuestion(value),
-    });
+    const topic = match?.topic;
+    const overview = getOverview(report.period);
+    let answer: string;
+    if (
+      !hasCohort(report) &&
+      websiteOnly(report) &&
+      (topic === "financial" || topic === "margin")
+    ) {
+      answer =
+        topic === "financial"
+          ? `The ${report.period} Shopify fixture shows ${overview.leakage} in reported refund exposure. Reconciled net retained revenue is unavailable.`
+          : `The ${report.period} reported contribution margin is ${overview.margin}, ${(18 - Number.parseFloat(overview.margin)).toFixed(1)} percentage points below 18%.`;
+    } else if (
+      !hasCohort(report) &&
+      /channel|amazon|myntra|shopify/i.test(value) &&
+      !topic
+    ) {
+      answer =
+        selectedChannels(report)
+          .map(
+            (channel) =>
+              `${channel.name}: ${channel.returns} / ${channel.orders} returned (${rate(channel.returns, channel.orders)}%).`,
+          )
+          .join(" ") + " Marketplace counts are aggregate.";
+    } else if (report.period === "Jul 2026") {
+      answer =
+        "This answer needs August-only evidence. July supports website and channel aggregates, with no creative, complaint, SKU, or customer detail.";
+    } else if (
+      hasFilters(report) &&
+      (!websiteOnly(report) || hasCohort(report))
+    ) {
+      answer =
+        "The mock evidence does not support this question for the selected filters. See the relevant breakdown or reset reporting for the August fixture.";
+    } else {
+      answer = topic ? answerPersonaQuestion(topic, id) : answerQuestion(value);
+    }
+    setExchange({ question: value, answer, scope });
     setQuestion("");
   }
 
@@ -109,7 +152,7 @@ function Assistant({
         <div>
           <h2>Return assistant</h2>
           <p>
-            Mock answers · {persona.name} ·{" "}
+            Mock answers · {persona.name} · {report.period} ·{" "}
             {sections.find((item) => item.id === section)?.label}
           </p>
         </div>
@@ -135,7 +178,7 @@ function Assistant({
           ))}
         </div>
         <div aria-live="polite">
-          {exchange && (
+          {exchange?.scope === scope && (
             <>
               <p className="question">{exchange.question}</p>
               <p className="answer">{exchange.answer}</p>
@@ -282,7 +325,10 @@ export function Workspace({ section }: { section: Section }) {
         </div>
         <main className="content" id="workspace-content">
           {ready ? (
-            <View />
+            <>
+              <ReportingControls />
+              <View />
+            </>
           ) : (
             <p className="panel persona-loading" role="status">
               Loading workspace…
