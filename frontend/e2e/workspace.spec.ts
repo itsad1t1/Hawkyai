@@ -212,4 +212,8 @@ test("submits pilot records, reviews claims, and routes a delivery exception", a
   await page.getByLabel("Customer detail").fill("My parcel did not arrive");
   await page.getByRole("button", { name: "Get return guidance" }).click();
   await expect(page.getByText("Delivery exception · W03")).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    390,
+  );
 });

@@ -211,6 +211,7 @@ button:disabled {
   margin: 0 auto;
   padding: 28px clamp(16px, 3vw, 40px) 22px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 17px;
 }
 .page-heading {
@@ -555,6 +556,7 @@ th small {
 .pilot-form,
 .pilot-form fieldset {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   justify-items: start;
 }
@@ -904,7 +906,7 @@ details ul {
   .split,
   .source-grid,
   .scenario-sensitivity {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .panel {
     padding: 13px;
