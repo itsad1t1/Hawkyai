@@ -8,6 +8,7 @@ const reads = new Map([
   ["sample", "/api/v1/pilot/sample"],
 ]);
 const writes = new Map([
+  ["upload", "/api/v1/dataset"],
   ["analyze", "/api/v1/pilot/analyze"],
   ["claim", "/api/v1/pilot/claim"],
   ["cx", "/api/v1/pilot/cx"],
@@ -45,9 +46,9 @@ async function forward(
     if (!request.headers.get("content-type")?.startsWith("application/json"))
       return Response.json({ message: "Send JSON." }, { status: 415, headers });
     body = await request.text();
-    if (body.length > 512_000)
+    if (new TextEncoder().encode(body).byteLength > 2_000_000)
       return Response.json(
-        { message: "These records exceed the 512 KB limit." },
+        { message: "These records exceed the 2 MB limit." },
         { status: 413, headers },
       );
   }
@@ -63,7 +64,11 @@ async function forward(
       const field = issue?.loc?.slice(1).join(".");
       const message = [field, issue?.msg].filter(Boolean).join(" · ");
       return Response.json(
-        { message: message || "Review the submitted fields." },
+        {
+          message:
+            (typeof detail === "string" ? detail : message) ||
+            "Review the submitted fields.",
+        },
         { status: 422, headers },
       );
     }

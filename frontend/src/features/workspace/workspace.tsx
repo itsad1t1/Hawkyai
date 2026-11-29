@@ -47,9 +47,11 @@ const views: Partial<Record<Section, ComponentType>> = {
 export function Workspace({
   section,
   children,
+  dataset,
 }: {
   section: Section;
   children?: ReactNode;
+  dataset?: { name: string; dataKind: "synthetic" | "provided" };
 }) {
   const [menu, setMenu] = useState(false);
   const View = views[section];
@@ -114,7 +116,8 @@ export function Workspace({
             <CircleHelp size={16} /> Connection status
           </Link>
           <div>
-            <span className="environment-dot" /> Demo workspace
+            <span className="environment-dot" />{" "}
+            {dataset ? "Account dataset" : "Demo workspace"}
           </div>
         </div>
       </aside>
@@ -143,9 +146,16 @@ export function Workspace({
         <main className="content" id="workspace-content">
           {children ?? (View && <View />)}
           <footer className="workspace-footer">
-            <Tag>Mock data</Tag>
+            <Tag>
+              {dataset
+                ? dataset.dataKind === "synthetic"
+                  ? "Uploaded simulation"
+                  : "Uploaded records"
+                : "Mock data"}
+            </Tag>
             <span>
-              Figures and evidence in this workspace are for demonstration.
+              {dataset?.name ??
+                "Figures and evidence in this workspace are for demonstration."}
             </span>
           </footer>
         </main>

@@ -60,14 +60,29 @@ class Spend(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     creative: Label
     amount: Money
+    month: (
+        Annotated[str, StringConstraints(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")] | None
+    ) = None
+
+
+class ProductSpec(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
+    capacity: Annotated[float, Field(gt=0, le=150)] | None = None
+    laptop: Annotated[float, Field(gt=0, le=30)] | None = None
 
 
 class SourceBundle(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    orders: tuple[Order, ...] = Field(min_length=1, max_length=500)
-    tickets: tuple[Ticket, ...] = Field(default=(), max_length=500)
-    inspections: tuple[Inspection, ...] = Field(default=(), max_length=500)
-    spend: tuple[Spend, ...] = Field(default=(), max_length=100)
+    name: Label = "Uploaded return records"
+    data_kind: Literal["synthetic", "provided"] = "provided"
+    orders: tuple[Order, ...] = Field(min_length=1, max_length=2_000)
+    tickets: tuple[Ticket, ...] = Field(default=(), max_length=2_000)
+    inspections: tuple[Inspection, ...] = Field(default=(), max_length=2_000)
+    spend: tuple[Spend, ...] = Field(default=(), max_length=200)
+    creator_codes: dict[Label, Label] = Field(default_factory=dict, max_length=100)
+    specifications: dict[Label, ProductSpec] = Field(
+        default_factory=dict, max_length=100
+    )
 
     @model_validator(mode="after")
     def check_links(self):
@@ -84,8 +99,19 @@ class SourceBundle(BaseModel):
             raise ValueError(
                 "A reverse inspection must reference a post-delivery return."
             )
-        if len({row.creative.casefold() for row in self.spend}) != len(self.spend):
-            raise ValueError("Spend must be aggregated to one row per creative.")
+        months = {order.placed.strftime("%Y-%m") for order in self.orders}
+        if any(row.month and row.month not in months for row in self.spend):
+            raise ValueError("Spend months must exist in the order date range.")
+        if len({(row.creative.casefold(), row.month) for row in self.spend}) != len(
+            self.spend
+        ):
+            raise ValueError(
+                "Spend must be aggregated to one row per creative and month."
+            )
+        if len({code.casefold() for code in self.creator_codes}) != len(
+            self.creator_codes
+        ):
+            raise ValueError("Creator codes must be unique regardless of letter case.")
         return self
 
 

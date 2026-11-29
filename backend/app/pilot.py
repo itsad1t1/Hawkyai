@@ -6,7 +6,8 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 
 from .analytics import percentage
-from .pilot_data import CREATOR_CODES, DEMO, Label, Order, SourceBundle
+from .datasets import active_dataset
+from .pilot_data import CREATOR_CODES, DEMO, Label, Order, ProductSpec, SourceBundle
 from .workspace import actor
 
 router = APIRouter(prefix="/api/v1/pilot", dependencies=[Depends(actor)])
@@ -50,10 +51,12 @@ FINDINGS = (
 )
 
 
-def attribution(order: Order, creatives: dict[str, str]) -> tuple[str, str | None]:
+def attribution(
+    order: Order, creatives: dict[str, str], codes: dict[str, str]
+) -> tuple[str, str | None]:
     for method, value in (
         ("UTM", order.utm),
-        ("Creator code", CREATOR_CODES.get((order.creator_code or "").upper())),
+        ("Creator code", codes.get((order.creator_code or "").upper())),
         ("Survey", order.survey),
     ):
         if value and value.casefold() in creatives:
@@ -86,30 +89,37 @@ def report(bundle: SourceBundle, mode: str) -> dict:
     tickets = {row.order_id: row for row in bundle.tickets}
     inspections = {row.order_id: row for row in bundle.inspections}
     spend = {row.creative.casefold(): row.creative for row in bundle.spend}
+    codes = CREATOR_CODES | {
+        key.upper(): value for key, value in bundle.creator_codes.items()
+    }
+    spend_totals = Counter()
+    for row in bundle.spend:
+        spend_totals[spend[row.creative.casefold()]] += row.amount
     assigned = defaultdict(list)
     methods = Counter()
     for order in orders:
         if order.status != "rto":
-            method, creative = attribution(order, spend)
+            method, creative = attribution(order, spend, codes)
             methods[method] += 1
             if creative:
                 assigned[creative].append(order)
     creatives = []
-    for row in bundle.spend:
-        matched = assigned[row.creative]
+    for creative, amount in spend_totals.items():
+        matched = assigned[creative]
         gross = sum(order.gross for order in matched)
         refunds = sum(order.refund for order in matched)
         creatives.append(
             {
-                "label": row.creative,
+                "label": creative,
                 "matched": len(matched),
-                "spend": row.amount,
+                "returns": sum(order.status == "returned" for order in matched),
+                "spend": amount,
                 "gross": gross,
                 "refunds": refunds,
                 "retained": gross - refunds,
-                "grossRoas": round(gross / row.amount, 2) if row.amount else None,
-                "retainedRoas": round((gross - refunds) / row.amount, 2)
-                if row.amount
+                "grossRoas": round(gross / amount, 2) if amount else None,
+                "retainedRoas": round((gross - refunds) / amount, 2)
+                if amount
                 else None,
             }
         )
@@ -133,7 +143,9 @@ def report(bundle: SourceBundle, mode: str) -> dict:
     contribution = (
         retained - pickup - handling - markdown - cogs - fees - outbound - marketing
     )
-    complete = len(inspections) == len(returned)
+    complete = len(inspections) == len(returned) and (
+        "spend" in bundle.model_fields_set or mode == "synthetic"
+    )
     closed = [row.days for row in bundle.inspections if row.grade != "In transit"]
     website = tuple(order for order in orders if order.channel == "Self website")
     links = [
@@ -150,6 +162,9 @@ def report(bundle: SourceBundle, mode: str) -> dict:
     ]
     return {
         "mode": mode,
+        "name": bundle.name,
+        "dataKind": bundle.data_kind,
+        "specifications": list(bundle.specifications),
         "from": min(order.placed for order in orders),
         "through": max(order.placed for order in orders),
         "channels": grouped(orders, lambda order: order.channel),
@@ -176,6 +191,8 @@ def report(bundle: SourceBundle, mode: str) -> dict:
             for id_, title, evidence, hypothesis, _ in FINDINGS
         ]
         if mode == "synthetic"
+        else evidence_findings(links)
+        if mode == "active"
         else [],
         "ledger": {
             "gross": gross,
@@ -201,7 +218,10 @@ def report(bundle: SourceBundle, mode: str) -> dict:
 
 
 @router.get("")
-def demo_report():
+def demo_report(subject: Annotated[str, Depends(actor)]):
+    bundle = active_dataset(subject)
+    if bundle:
+        return report(bundle, "active")
     return report(DEMO, "synthetic")
 
 
@@ -215,9 +235,61 @@ def analyze(bundle: SourceBundle):
     return report(bundle, "submitted")
 
 
+def evidence_findings(links: list[dict]) -> list[dict]:
+    rules = (
+        (
+            "colour",
+            "Review colour expectations",
+            "Compare regular-light product imagery and the stated variant with the complaints.",
+            ("colour", "color", "filtered"),
+        ),
+        (
+            "bracketing",
+            "Review sale and multi-colour ordering",
+            "Compare return reasons for sale and regular cohorts before changing the policy.",
+            ("ordered two", "bracket", "sale", "free return"),
+        ),
+        (
+            "marketplace",
+            "Verify dimensions in marketplace listings",
+            "Audit marketplace specifications and imagery against the approved version.",
+            ("listing", "30 l"),
+        ),
+        (
+            "fit",
+            "Verify laptop fit claims",
+            "Compare the sizing claim with the approved fit and measured sleeve dimensions.",
+            ("laptop", "sleeve", "16-inch"),
+        ),
+        (
+            "capacity",
+            "Review packing expectations",
+            "Compare the demo packing sequence and product dimensions against the reported capacity gap.",
+            ("capacity", "packing"),
+        ),
+    )
+    findings = []
+    for id_, title, hypothesis, terms in rules:
+        matched = [
+            row
+            for row in links
+            if any(term in (row["ticket"] or "").casefold() for term in terms)
+        ]
+        if matched:
+            findings.append(
+                {
+                    "id": id_,
+                    "title": title,
+                    "hypothesis": hypothesis,
+                    "evidence": [row["id"] for row in matched[:8]],
+                    "matches": len(matched),
+                }
+            )
+    return findings
+
+
 SKU = "Commuter 28L"
-CAPACITY_LITRES = 28
-LAPTOP_INCHES = 15.6
+DEMO_SPEC = ProductSpec(capacity=28, laptop=15.6)
 Reason = Literal["Laptop fit", "Capacity", "Colour", "Damage", "Changed mind", "Other"]
 REASONS = {
     "Laptop fit": "Check the rated 15.6-inch fit and ask support to confirm your laptop dimensions.",
@@ -237,8 +309,10 @@ class CXRequest(BaseModel):
 
 
 @router.post("/cx")
-def guide_return(data: CXRequest):
-    order = next((order for order in DEMO.orders if order.id == data.orderId), None)
+def guide_return(data: CXRequest, subject: Annotated[str, Depends(actor)]):
+    uploaded = active_dataset(subject)
+    bundle = uploaded or DEMO
+    order = next((order for order in bundle.orders if order.id == data.orderId), None)
     capture = {
         "orderId": data.orderId,
         "detail": data.detail,
@@ -250,23 +324,48 @@ def guide_return(data: CXRequest):
             "signal": "Delivery exception",
             "help": "Route to delivery support and verify the shipment status.",
         }
-    return {**capture, "signal": data.reason, "help": REASONS[data.reason]}
+    help_text = REASONS[data.reason]
+    if uploaded and data.reason in ("Laptop fit", "Capacity"):
+        spec = bundle.specifications.get(order.sku) if order else None
+        if data.reason == "Laptop fit" and spec and spec.laptop:
+            help_text = f"Check the rated {spec.laptop:g}-inch fit and ask support to confirm your laptop dimensions."
+        elif data.reason == "Capacity" and spec and spec.capacity:
+            help_text = f"Compare what you need to carry with the {spec.capacity:g} L product spec."
+        else:
+            help_text = "Ask support to confirm the product dimensions from the approved specification."
+    return {**capture, "signal": data.reason, "help": help_text}
 
 
 class Claim(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
-    capacity: Annotated[float, Field(gt=0, le=100)] | None = None
+    sku: Label = SKU
+    capacity: Annotated[float, Field(gt=0, le=150)] | None = None
     laptop: Annotated[float, Field(gt=0, le=30)] | None = None
     colourAdjusted: bool = False
 
 
 @router.post("/claim")
-def check_claim(data: Claim):
+def check_claim(data: Claim, subject: Annotated[str, Depends(actor)]):
+    bundle = active_dataset(subject)
+    spec = (
+        bundle.specifications.get(data.sku)
+        if bundle
+        else DEMO_SPEC
+        if data.sku == SKU
+        else None
+    )
     issues = []
-    if data.capacity is not None and data.capacity != CAPACITY_LITRES:
-        issues.append(f"Capacity must match {CAPACITY_LITRES} L.")
-    if data.laptop is not None and data.laptop > LAPTOP_INCHES:
-        issues.append(f"The verified laptop claim is up to {LAPTOP_INCHES} inches.")
+    if spec is None:
+        issues.append("Supply an approved product specification for this SKU.")
+    else:
+        if data.capacity is not None and spec.capacity is None:
+            issues.append("Approved capacity is missing.")
+        elif data.capacity is not None and data.capacity != spec.capacity:
+            issues.append(f"Capacity must match {spec.capacity:g} L.")
+        if data.laptop is not None and spec.laptop is None:
+            issues.append("Approved laptop fit is missing.")
+        elif data.laptop is not None and data.laptop > spec.laptop:
+            issues.append(f"The verified laptop claim is up to {spec.laptop:g} inches.")
     if data.colourAdjusted:
         issues.append(
             "Review the colour against an unfiltered reference before publishing."
@@ -274,7 +373,7 @@ def check_claim(data: Claim):
     if data.capacity is None and data.laptop is None:
         issues.append("Enter a numeric claim for comparison.")
     return {
-        "sku": SKU,
+        "sku": data.sku,
         "status": "Hold for review" if issues else "Spec checks passed",
         "issues": issues,
     }

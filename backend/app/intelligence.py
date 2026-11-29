@@ -9,8 +9,9 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from .analytics import month_data
+from .datasets import active_dataset
 from .pilot import FINDINGS, report
-from .pilot_data import DEMO
+from .pilot_data import DEMO, SourceBundle
 from .workspace import actor
 
 router = APIRouter(prefix="/api/v1/agent", dependencies=[Depends(actor)])
@@ -72,8 +73,79 @@ def rank_with_groq(question: str, candidates: list[dict]) -> list[str]:
     return list(dict.fromkeys(ids))
 
 
+def uploaded_reply(bundle: SourceBundle, question: str) -> dict:
+    analysis = report(bundle, "active")
+    query = question.casefold()
+    links = {row["id"]: row for row in analysis["links"]}
+    candidates = []
+    for item in analysis["findings"]:
+        terms = next(entry[-1] for entry in FINDINGS if entry[0] == item["id"])
+        relevance = sum(term in query for term in terms)
+        candidates.append((relevance, item))
+    candidates.sort(key=lambda entry: (entry[0], entry[1]["matches"]), reverse=True)
+    channels = ", ".join(
+        f"{row['label']} {row['returned']}/{row['delivered']}"
+        for row in analysis["channels"]
+    )
+    if re.search(r"rto|return.to.origin|pincode|prepaid|\bcod\b", query):
+        summary = (
+            ", ".join(
+                f"{row['label']} {row['rto']}/{row['attempted']}"
+                for row in analysis["payment"]
+            )
+            or "No website shipments were supplied."
+        )
+        answer = f"Website RTO per attempted shipment · {summary}"
+    elif re.search(r"attribution|utm|survey|unknown source", query):
+        summary = ", ".join(
+            f"{method} {value}" for method, value in analysis["attribution"].items()
+        )
+        answer = f"Uploaded delivered orders by attribution method · {summary}."
+    elif re.search(r"margin|leakage|pickup cost|reverse inventory", query):
+        ledger = analysis["ledger"]
+        margin = (
+            f"{ledger['margin']}%"
+            if ledger["margin"] is not None
+            else "unavailable with the supplied costs"
+        )
+        answer = f"Retained revenue ₹{ledger['retained']:,}. Contribution margin {margin}. {ledger['inTransit']} returns in reverse transit."
+    elif "roas" in query:
+        roas = ", ".join(
+            f"{row['label']} {row['retainedRoas']:.2f}×"
+            for row in analysis["creatives"]
+            if row["retainedRoas"] is not None
+        )
+        answer = (
+            f"Retained ROAS · {roas}."
+            if roas
+            else "Retained ROAS is unavailable without creative spend."
+        )
+    else:
+        answer = f"Uploaded post-delivery returns per delivered order · {channels}."
+    findings = [
+        {
+            "title": item["title"],
+            "hypothesis": item["hypothesis"],
+            "sources": [
+                {"id": id_, "text": links[id_]["ticket"], "grade": links[id_]["grade"]}
+                for id_ in item["evidence"][:3]
+            ],
+        }
+        for _, item in candidates[:2]
+    ]
+    kind = (
+        "Uploaded simulation data"
+        if bundle.data_kind == "synthetic"
+        else "Uploaded account data"
+    )
+    return {"answer": answer, "findings": findings, "method": kind}
+
+
 @router.post("/ask")
-def ask(data: Question):
+def ask(data: Question, subject: Annotated[str, Depends(actor)]):
+    bundle = active_dataset(subject)
+    if bundle:
+        return uploaded_reply(bundle, data.question)
     question = data.question
     query = question.casefold()
     demo = report(DEMO, "synthetic")

@@ -33,6 +33,8 @@ import type {
   CreativeCounts,
   OverviewAnalytics,
   ReturnsAnalytics,
+  UploadedFinding,
+  AccountAnalytics,
 } from "../../lib/api/analytics";
 import { type Decision, useWorkspaceStorage } from "./persistence";
 
@@ -41,6 +43,8 @@ const returnSeries = [
   { name: "Self website", color: "#7152ad" },
   { name: "Amazon", color: "#226fa6" },
   { name: "Myntra", color: "#30825d" },
+  { name: "Corporate gifting", color: "#a15d16" },
+  { name: "Popups", color: "#9a3c71" },
 ];
 
 const formatCount = (value: number) => value.toLocaleString("en-IN");
@@ -49,8 +53,12 @@ const formatRate = (value: number | null) =>
 const formatLakh = (value: number | null) =>
   value === null ? "Unavailable" : "₹" + (value / 100000).toFixed(2) + "L";
 
-const channelBrands = {
-  Shopify: { file: "shopify.svg", website: "https://www.shopify.com/" },
+const storefront = { file: "shopify.svg", website: "https://www.shopify.com/" };
+const channelBrands: Partial<
+  Record<string, { file: string; website: string }>
+> = {
+  Shopify: storefront,
+  "Self website": storefront,
   Amazon: { file: "amazon.svg", website: "https://www.amazon.in/" },
   Myntra: { file: "myntra.png", website: "https://www.myntra.com/" },
 };
@@ -70,6 +78,15 @@ const sourceBrands: Partial<Record<string, { file: string; website: string }>> =
 
 export function Overview({ analytics }: { analytics: OverviewAnalytics }) {
   const { months } = analytics;
+  const uploaded = analytics.data_mode === "uploaded";
+  const labels = new Set<string>(
+    months.flatMap(({ channels }) =>
+      channels.map(({ name }) => channelLabel(name)),
+    ),
+  );
+  const series = returnSeries.filter(
+    ({ name }) => name === "Overall" || labels.has(name),
+  );
   const [period, setPeriod] = useState<Period>(months.at(-1)!.period);
   const month = months.find((item) => item.period === period) ?? months[0];
   const { channels, totals } = month;
@@ -125,7 +142,9 @@ export function Overview({ analytics }: { analytics: OverviewAnalytics }) {
           value={formatLakh(month.net_revenue_inr)}
           note={
             month.contribution_margin_pct === null
-              ? "Marketplace financials are missing"
+              ? uploaded
+                ? "Some cost records are missing"
+                : "Marketplace financials are missing"
               : formatRate(month.contribution_margin_pct) +
                 " contribution margin"
           }
@@ -137,7 +156,7 @@ export function Overview({ analytics }: { analytics: OverviewAnalytics }) {
           description="The combined rate is weighted by eligible orders."
         >
           <div className="trend-key">
-            {returnSeries.map(({ name, color }) => (
+            {series.map(({ name, color }) => (
               <span key={name}>
                 <i style={{ background: color }} /> {name}
               </span>
@@ -157,13 +176,13 @@ export function Overview({ analytics }: { analytics: OverviewAnalytics }) {
                 <CartesianGrid vertical={false} stroke="#ece5dc" />
                 <XAxis dataKey="reading" tickLine={false} axisLine={false} />
                 <YAxis
-                  domain={[0, 40]}
+                  domain={uploaded ? [0, "auto"] : [0, 40]}
                   tickLine={false}
                   axisLine={false}
                   tickFormatter={(value) => `${value}%`}
                 />
                 <Tooltip formatter={(value) => `${value}%`} />
-                {returnSeries.map(({ name, color }) => (
+                {series.map(({ name, color }) => (
                   <Line
                     key={name}
                     dataKey={name}
@@ -179,14 +198,20 @@ export function Overview({ analytics }: { analytics: OverviewAnalytics }) {
             <summary>View trend data</summary>
             <Table
               caption="Monthly return rates"
-              headers={["Period", ...returnSeries.map(({ name }) => name)]}
+              headers={["Period", ...series.map(({ name }) => name)]}
             >
               {months.map(({ period: month, totals, channels }) => (
                 <tr key={month}>
                   <th scope="row">{month}</th>
                   <td>{formatRate(totals.rate)}</td>
-                  {channels.map((channel) => (
-                    <td key={channel.name}>{formatRate(channel.rate)}</td>
+                  {series.slice(1).map(({ name }) => (
+                    <td key={name}>
+                      {formatRate(
+                        channels.find(
+                          (channel) => channelLabel(channel.name) === name,
+                        )?.rate ?? null,
+                      )}
+                    </td>
                   ))}
                 </tr>
               ))}
@@ -201,17 +226,20 @@ export function Overview({ analytics }: { analytics: OverviewAnalytics }) {
             {channels.map((item) => {
               const label = channelLabel(item.name);
               const value = item.rate;
+              const brand = channelBrands[item.name];
               return (
                 <div className="channel" key={item.name}>
                   <div>
                     <strong className="channel-brand">
-                      <Image
-                        src={`/brands/${channelBrands[item.name].file}`}
-                        width={60}
-                        height={20}
-                        alt=""
-                        unoptimized
-                      />
+                      {brand && (
+                        <Image
+                          src={`/brands/${brand.file}`}
+                          width={60}
+                          height={20}
+                          alt=""
+                          unoptimized
+                        />
+                      )}
                       {label}
                     </strong>
                     <strong>{formatRate(value)}</strong>
@@ -233,7 +261,11 @@ export function Overview({ analytics }: { analytics: OverviewAnalytics }) {
       </div>
       <Card
         title="Channel source metrics"
-        description="Order and return totals cover all three sources. Financial coverage is limited to the Self website."
+        description={
+          uploaded
+            ? "Sales and refunds are calculated from delivered order records."
+            : "Order and return totals cover all three sources. Financial coverage is limited to the Self website."
+        }
       >
         <Table
           caption={`Sales channel metrics for ${period}`}
@@ -266,20 +298,40 @@ export function Overview({ analytics }: { analytics: OverviewAnalytics }) {
             <td>{formatCount(totals.orders)}</td>
             <td>{formatCount(totals.returns)}</td>
             <td>{formatRate(totals.rate)}</td>
-            <td>Incomplete coverage</td>
-            <td>Incomplete coverage</td>
+            <td>
+              {uploaded
+                ? formatLakh(
+                    channels.reduce(
+                      (sum, row) => sum + (row.gross_sales_inr ?? 0),
+                      0,
+                    ),
+                  )
+                : "Incomplete coverage"}
+            </td>
+            <td>
+              {uploaded
+                ? formatLakh(
+                    channels.reduce(
+                      (sum, row) => sum + (row.reported_refunds_inr ?? 0),
+                      0,
+                    ),
+                  )
+                : "Incomplete coverage"}
+            </td>
           </tr>
         </Table>
       </Card>
       <p className="muted">
-        Support, ads, and quality-control fixtures provide evidence alongside
-        the sales metrics.
+        {uploaded
+          ? "Review the supplied support, spend and inspection records in Pilot analysis."
+          : "Support, ads, and quality-control fixtures provide evidence alongside the sales metrics."}
       </p>
     </>
   );
 }
 
 export function Returns({ analytics }: { analytics: ReturnsAnalytics }) {
+  const uploaded = analytics.data_mode === "uploaded";
   const {
     month,
     website,
@@ -299,7 +351,12 @@ export function Returns({ analytics }: { analytics: ReturnsAnalytics }) {
       <Heading
         title="Returns"
         description="See which reasons, products, channels, and customer groups account for returns."
-        actions={<Tag>{month.period} · Mock</Tag>}
+        actions={
+          <Tag>
+            {month.period}
+            {uploaded ? "" : " · Mock"}
+          </Tag>
+        }
       />
       <div className="metrics">
         <Metric
@@ -314,13 +371,21 @@ export function Returns({ analytics }: { analytics: ReturnsAnalytics }) {
         />
         <Metric
           label="Top return reason"
-          value={top_reason.name}
-          note={`${formatCount(top_reason.value)} of ${formatCount(website.returns)} website returns`}
+          value={top_reason?.name ?? "Unavailable"}
+          note={
+            top_reason
+              ? `${formatCount(top_reason.value)} of ${formatCount(website.returns)} website returns`
+              : "No linked website support reasons"
+          }
         />
         <Metric
-          label="Unused Grade A"
-          value={unused_grade_a_pct + "%"}
-          note="Sample of returned Commuter units"
+          label={uploaded ? "Grade A share" : "Unused Grade A"}
+          value={formatRate(unused_grade_a_pct)}
+          note={
+            uploaded
+              ? "Closed website inspections"
+              : "Sample of returned Commuter units"
+          }
         />
       </div>
       <div className="split">
@@ -333,7 +398,7 @@ export function Returns({ analytics }: { analytics: ReturnsAnalytics }) {
               <span>{reason.name}</span>
               <progress
                 value={reason.value}
-                max={100}
+                max={uploaded ? website.returns : 100}
                 aria-label={`${reason.name} return count`}
               />
               <strong>{reason.value}</strong>
@@ -341,11 +406,19 @@ export function Returns({ analytics }: { analytics: ReturnsAnalytics }) {
           ))}
         </Card>
         <Card
-          title="Customer cohorts"
-          description="Shopify by purchase history"
+          title={uploaded ? "Sale cohorts" : "Customer cohorts"}
+          description={
+            uploaded
+              ? "Website sale and regular orders"
+              : "Shopify by purchase history"
+          }
         >
           <Table
-            headers={["Customer", "Returns / orders", "Rate"]}
+            headers={[
+              uploaded ? "Cohort" : "Customer",
+              "Returns / orders",
+              "Rate",
+            ]}
             caption="Website customer cohorts"
           >
             {cohorts.map((cohort) => (
@@ -362,7 +435,11 @@ export function Returns({ analytics }: { analytics: ReturnsAnalytics }) {
       </div>
       <Card
         title="Product and SKU breakdown"
-        description="Shopify orders grouped by SKU"
+        description={
+          uploaded
+            ? "Delivered orders across the uploaded channels"
+            : "Shopify orders grouped by SKU"
+        }
       >
         <label className="filters">
           Colour{" "}
@@ -371,8 +448,8 @@ export function Returns({ analytics }: { analytics: ReturnsAnalytics }) {
             onChange={(event) => setColour(event.target.value)}
           >
             <option value="">All colours</option>
-            {products.map((item) => (
-              <option key={item.sku}>{item.colour}</option>
+            {[...new Set(products.map((item) => item.colour))].map((value) => (
+              <option key={value}>{value}</option>
             ))}
           </select>
         </label>
@@ -389,7 +466,7 @@ export function Returns({ analytics }: { analytics: ReturnsAnalytics }) {
         >
           <>
             {filtered.map((item) => (
-              <tr key={item.sku}>
+              <tr key={item.sku + "/" + item.colour}>
                 <th scope="row">{item.product}</th>
                 <td className="mono">{item.sku}</td>
                 <td>{item.colour}</td>
@@ -403,7 +480,11 @@ export function Returns({ analytics }: { analytics: ReturnsAnalytics }) {
       </Card>
       <Card
         title="Channel comparison"
-        description="Marketplace figures are aggregate reports"
+        description={
+          uploaded
+            ? "Calculated from uploaded delivered orders"
+            : "Marketplace figures are aggregate reports"
+        }
       >
         <Table
           headers={["Channel", "Orders", "Returns", "Rate"]}
@@ -411,7 +492,9 @@ export function Returns({ analytics }: { analytics: ReturnsAnalytics }) {
         >
           {month.channels.map((item) => (
             <tr key={item.name}>
-              <th scope="row">{item.name}</th>
+              <th scope="row">
+                {uploaded ? channelLabel(item.name) : item.name}
+              </th>
               <td>{item.orders}</td>
               <td>{item.returns}</td>
               <td>{formatRate(item.rate)}</td>
@@ -549,7 +632,102 @@ export function Creatives({ metrics }: { metrics: CreativeCounts[] }) {
   );
 }
 
-export function Investigations() {
+export function UploadedCreatives({ dataset }: { dataset: AccountAnalytics }) {
+  const [sort, setSort] = useState("retained");
+  const rows = [...dataset.creatives].sort((first, second) => {
+    if (sort === "gross")
+      return (second.grossRoas ?? -1) - (first.grossRoas ?? -1);
+    if (sort === "returns")
+      return (
+        (second.matched ? second.returns / second.matched : -1) -
+        (first.matched ? first.returns / first.matched : -1)
+      );
+    return (second.retainedRoas ?? -1) - (first.retainedRoas ?? -1);
+  });
+  return (
+    <>
+      <Heading
+        title="Creatives"
+        description="Compare spend, refunds and retained sales from the uploaded orders."
+        actions={
+          <Link href="/pilot#creative-check" className="secondary-button">
+            Check creative claims
+          </Link>
+        }
+      />
+      <div className="metrics">
+        {Object.entries(dataset.attribution).map(([label, volume]) => (
+          <Metric
+            key={label}
+            label={label}
+            value={formatCount(volume)}
+            note="Delivered orders"
+          />
+        ))}
+      </div>
+      <Card title="Creative performance">
+        {rows.length ? (
+          <>
+            <label className="filters">
+              Rank by{" "}
+              <select
+                value={sort}
+                onChange={(event) => setSort(event.target.value)}
+              >
+                <option value="retained">Retained ROAS</option>
+                <option value="gross">Gross ROAS</option>
+                <option value="returns">Return rate</option>
+              </select>
+            </label>
+            <Table
+              caption="Uploaded creative rankings"
+              headers={[
+                "Creative",
+                "Spend",
+                "Refunds",
+                "Retained sales",
+                "Gross ROAS",
+                "Retained ROAS",
+                "Returns / delivered",
+              ]}
+            >
+              {rows.map((row) => (
+                <tr key={row.label}>
+                  <th scope="row">{row.label}</th>
+                  <td>{formatLakh(row.spend)}</td>
+                  <td>{formatLakh(row.refunds)}</td>
+                  <td>{formatLakh(row.retained)}</td>
+                  <td>
+                    {row.grossRoas == null
+                      ? "Unavailable"
+                      : row.grossRoas.toFixed(2) + "×"}
+                  </td>
+                  <td>
+                    {row.retainedRoas == null
+                      ? "Unavailable"
+                      : row.retainedRoas.toFixed(2) + "×"}
+                  </td>
+                  <td>
+                    {row.returns} / {row.matched}
+                  </td>
+                </tr>
+              ))}
+            </Table>
+          </>
+        ) : (
+          <p className="muted">
+            Supply spend rows and matching creative attribution to calculate
+            ROAS.
+          </p>
+        )}
+      </Card>
+    </>
+  );
+}
+
+export function Investigations({
+  uploaded,
+}: { uploaded?: UploadedFinding[] } = {}) {
   return (
     <>
       <Heading
@@ -561,64 +739,107 @@ export function Investigations() {
           </Link>
         }
       />
-      {findings.map((finding) => (
-        <article id={finding.id} className="panel report" key={finding.id}>
-          <header>
-            <div>
+      {uploaded?.length === 0 && (
+        <Card>
+          <p className="muted">
+            There are no matching findings in the uploaded support records.
+          </p>
+        </Card>
+      )}
+      {uploaded
+        ? uploaded.map((finding) => (
+            <article id={finding.id} key={finding.id} className="panel report">
               <h2>{finding.title}</h2>
-              <p>{finding.scope}</p>
-            </div>
-            <Tag tone={finding.priority === "High" ? "alert" : "neutral"}>
-              {finding.priority} priority
-            </Tag>
-          </header>
-          <div className="report-evidence">
-            <h3>Observed in the fixture</h3>
-            <ul>
-              {[
-                finding.counts,
-                ...finding.observed,
-                finding.exposure,
-                finding.roas,
-              ].map((fact) => (
-                <li key={fact}>{fact}</li>
-              ))}
-            </ul>
-            <p className="report-hypothesis">
-              <strong>Working hypothesis</strong> {finding.cause}
-            </p>
-            <p className="muted">{finding.coverage}</p>
-          </div>
-          <details>
-            <summary>Supporting records</summary>
-            <ul>
-              {finding.records.map((record) => (
-                <li key={record}>{record}</li>
-              ))}
-            </ul>
-          </details>
-          <div className="target-row">
-            <span>
-              Recommended action · {finding.owner}
-              <small>{finding.success}</small>
-            </span>
-            <Link
-              href={`/actions#action-${finding.id}`}
-              className="text-button"
-            >
-              {finding.action} <ArrowRight size={15} />
-            </Link>
-          </div>
-        </article>
-      ))}
+              <div className="report-evidence">
+                <h3>Observed in uploaded records</h3>
+                <p>{finding.matches} matching post-delivery support reasons.</p>
+                <ul>
+                  {finding.evidence.map((id) => (
+                    <li key={id}>
+                      <Link href={`/pilot#order-${encodeURIComponent(id)}`}>
+                        {id}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+                <p>
+                  <strong>Working hypothesis</strong> {finding.hypothesis}
+                </p>
+              </div>
+              <Link
+                className="text-button"
+                href={`/actions#action-${finding.id}`}
+              >
+                Review corrective action <ArrowRight size={15} />
+              </Link>
+            </article>
+          ))
+        : findings.map((finding) => (
+            <article id={finding.id} className="panel report" key={finding.id}>
+              <header>
+                <div>
+                  <h2>{finding.title}</h2>
+                  <p>{finding.scope}</p>
+                </div>
+                <Tag tone={finding.priority === "High" ? "alert" : "neutral"}>
+                  {finding.priority} priority
+                </Tag>
+              </header>
+              <div className="report-evidence">
+                <h3>Observed in the fixture</h3>
+                <ul>
+                  {[
+                    finding.counts,
+                    ...finding.observed,
+                    finding.exposure,
+                    finding.roas,
+                  ].map((fact) => (
+                    <li key={fact}>{fact}</li>
+                  ))}
+                </ul>
+                <p className="report-hypothesis">
+                  <strong>Working hypothesis</strong> {finding.cause}
+                </p>
+                <p className="muted">{finding.coverage}</p>
+              </div>
+              <details>
+                <summary>Supporting records</summary>
+                <ul>
+                  {finding.records.map((record) => (
+                    <li key={record}>{record}</li>
+                  ))}
+                </ul>
+              </details>
+              <div className="target-row">
+                <span>
+                  Recommended action · {finding.owner}
+                  <small>{finding.success}</small>
+                </span>
+                <Link
+                  href={`/actions#action-${finding.id}`}
+                  className="text-button"
+                >
+                  {finding.action} <ArrowRight size={15} />
+                </Link>
+              </div>
+            </article>
+          ))}
     </>
   );
 }
 
-export function Actions() {
+export function Actions({ uploaded }: { uploaded?: UploadedFinding[] } = {}) {
   const { snapshot, error, busy, save, retry } = useWorkspaceStorage();
   const decisions = snapshot?.decisions ?? {};
   const locked = !snapshot || busy;
+  const actions =
+    uploaded?.map((finding) => ({
+      id: finding.id,
+      action: finding.title,
+      priority: "Review",
+      owner: "Uploaded evidence",
+      success: finding.hypothesis,
+    })) ?? findings;
 
   function decide(finding: string, decision: Decision | null = null) {
     if (!locked) void save({ kind: "decision", finding, decision });
@@ -644,7 +865,14 @@ export function Actions() {
           Loading saved decisions…
         </p>
       )}
-      {findings.map((finding) => (
+      {uploaded?.length === 0 && (
+        <Card>
+          <p className="muted">
+            Add linked return reasons to surface actions for review.
+          </p>
+        </Card>
+      )}
+      {actions.map((finding) => (
         <article
           className="panel action-card"
           key={finding.id}
@@ -652,7 +880,7 @@ export function Actions() {
         >
           <div>
             <Tag tone={finding.priority === "High" ? "alert" : "neutral"}>
-              {finding.priority} priority
+              {uploaded ? "Review" : finding.priority + " priority"}
             </Tag>
             <h2>{finding.action}</h2>
             <p>
@@ -706,16 +934,27 @@ export function Actions() {
   );
 }
 
-export function Sources() {
+export function Sources({ dataset }: { dataset?: AccountAnalytics } = {}) {
+  const rows =
+    dataset?.sources.map((row) => ({
+      name: row.name,
+      content: formatCount(row.count) + " records in the active dataset",
+      coverage: row.count ? "Uploaded" : "No records",
+      note: null,
+    })) ?? sources;
   return (
     <>
       <Heading
         title="Sources"
-        description="See which datasets support the demo and where coverage limits the analysis."
-        actions={<Tag>Six mock sources</Tag>}
+        description={
+          dataset
+            ? "Source coverage for " + dataset.name
+            : "See which datasets support the demo and where coverage limits the analysis."
+        }
+        actions={<Tag>{dataset ? "Account dataset" : "Six mock sources"}</Tag>}
       />
       <div className="source-grid">
-        {sources.map((source) => {
+        {rows.map((source) => {
           const brand = sourceBrands[source.name];
           return (
             <Card className="source" key={source.name}>
@@ -744,15 +983,17 @@ export function Sources() {
                 )}
               </h2>
               <p>{source.content}</p>
-              <div className="source-note">{source.note}</div>
+              {source.note && <div className="source-note">{source.note}</div>}
             </Card>
           );
         })}
       </div>
       <Card title="Data quality">
         <p className="quality">
-          <ShieldCheck size={20} /> All sources use synthetic fixtures. Account
-          connections and live sync are unavailable in this UI phase.
+          <ShieldCheck size={20} />{" "}
+          {dataset
+            ? "Source counts reflect the most recent upload. Update the bundle from Pilot analysis."
+            : "The default workspace uses synthetic fixtures. Upload a bundle from Pilot analysis to use your records."}
         </p>
       </Card>
     </>

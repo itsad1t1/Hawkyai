@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { Card, Heading, Metric, Tag } from "./primitives";
 import { pilotRequest } from "./pilot-api";
 
@@ -14,7 +15,10 @@ type Count = {
   rtoRate: number | null;
 };
 type Report = {
-  mode: "synthetic" | "submitted";
+  mode: "synthetic" | "submitted" | "active";
+  name: string;
+  dataKind: "synthetic" | "provided";
+  specifications: string[];
   from: string;
   through: string;
   channels: Count[];
@@ -207,13 +211,15 @@ const reasons = [
   "Other",
 ];
 
-function PilotTools() {
+function PilotTools({ report }: { report?: Report }) {
+  const active = report?.mode === "active";
+  const specs = active ? report.specifications : ["Commuter 28L"];
   return (
     <>
       <div className="split">
         <Card
           title="Return intake and early help"
-          description="Try a synthetic order ID and capture a specific reason for the support handoff."
+          description="Look up an order in the active records and capture a specific reason for the support handoff."
         >
           <ToolForm<{
             signal: string;
@@ -245,7 +251,7 @@ function PilotTools() {
               <input
                 required
                 name="orderId"
-                defaultValue="W05"
+                defaultValue={active ? report.links[0]?.id : "W05"}
                 maxLength={80}
               />
             </label>
@@ -272,12 +278,13 @@ function PilotTools() {
         <div id="creative-check">
           <Card
             title="Creative spec approval"
-            description="Compare a Commuter 28L claim with the reference product spec before publishing."
+            description="Compare each proposed claim with the approved product specification before publishing."
           >
             <ToolForm<{ status: string; issues: string[] }>
               operation="claim"
               submit="Check claims"
               input={(data) => ({
+                sku: data.get("sku"),
                 capacity:
                   data.get("capacity") === ""
                     ? null
@@ -300,14 +307,30 @@ function PilotTools() {
               )}
             >
               <label>
+                Product
+                {specs.length ? (
+                  <select name="sku">
+                    {specs.map((sku) => (
+                      <option key={sku}>{sku}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    name="sku"
+                    required
+                    placeholder="Enter a product SKU"
+                  />
+                )}
+              </label>
+              <label>
                 Claimed capacity (L)
                 <input
                   name="capacity"
                   type="number"
                   min="0.1"
-                  max="100"
+                  max="150"
                   step="0.1"
-                  defaultValue="28"
+                  defaultValue={active ? undefined : "28"}
                 />
               </label>
               <label>
@@ -318,7 +341,7 @@ function PilotTools() {
                   min="0.1"
                   max="30"
                   step="0.1"
-                  defaultValue="16"
+                  defaultValue={active ? undefined : "16"}
                 />
               </label>
               <label className="pilot-checkbox">
@@ -414,10 +437,12 @@ function PilotTools() {
 }
 
 export function Pilot() {
+  const router = useRouter();
   const [report, setReport] = useState<Report>();
   const [error, setError] = useState("");
   const [json, setJson] = useState("");
   const [pending, setPending] = useState(false);
+  const [notice, setNotice] = useState("");
   useEffect(() => {
     const controller = new AbortController();
     pilotRequest<Report>("report", undefined, controller.signal)
@@ -431,9 +456,10 @@ export function Pilot() {
     setPending(true);
     setError("");
     try {
-      const data = await pilotRequest<object>("sample");
-      setJson(JSON.stringify(data, null, 2));
-      setReport(await pilotRequest<Report>("report"));
+      const response = await fetch("/samples/breltz-return-pilot.json");
+      if (!response.ok) throw new Error("The sample could not be loaded.");
+      setJson(await response.text());
+      setNotice("Sample loaded. Save to apply it across your workspace.");
     } catch (error) {
       setError(message(error));
     } finally {
@@ -444,8 +470,17 @@ export function Pilot() {
     event.preventDefault();
     setPending(true);
     setError("");
+    setNotice("");
     try {
-      setReport(await pilotRequest<Report>("analyze", JSON.parse(json)));
+      const saved = await pilotRequest<{ name: string; orders: number }>(
+        "upload",
+        JSON.parse(json),
+      );
+      setNotice(
+        `${saved.name} saved. ${saved.orders} order records now power your workspace.`,
+      );
+      router.refresh();
+      setReport(await pilotRequest<Report>("report"));
     } catch (error) {
       setError(
         error instanceof SyntaxError
@@ -464,16 +499,44 @@ export function Pilot() {
       />
       <Card
         title="Source records"
-        description="This sample is separate from the Overview and Returns dashboard fixtures. Use synthetic or de-identified records from the same date range. Submitted records are analyzed for this view."
+        description="Upload a JSON bundle to update the dashboards, Simulation, and Intelligence Agent for your signed-in account. Use synthetic or de-identified records. Saving replaces the active bundle."
       >
         <form className="pilot-form" onSubmit={analyze}>
+          <label>
+            Upload JSON file
+            <input
+              type="file"
+              accept=".json,application/json"
+              disabled={pending}
+              onChange={async (event) => {
+                const file = event.currentTarget.files?.[0];
+                if (!file) return;
+                event.currentTarget.value = "";
+                setError("");
+                setNotice("");
+                if (file.size > 2_000_000) {
+                  setError("Choose a JSON file under 2 MB.");
+                  return;
+                }
+                try {
+                  setJson(await file.text());
+                  setNotice(
+                    file.name +
+                      " loaded. Save to apply it across your workspace.",
+                  );
+                } catch {
+                  setError("This file could not be read.");
+                }
+              }}
+            />
+          </label>
           <label>
             Source bundle (JSON)
             <textarea
               rows={6}
               value={json}
               onChange={(event) => setJson(event.target.value)}
-              maxLength={512000}
+              maxLength={2000000}
               disabled={pending}
             />
           </label>
@@ -486,27 +549,38 @@ export function Pilot() {
             >
               Load sample records
             </button>
+            <a
+              className="secondary-button"
+              href="/samples/breltz-return-pilot.json"
+              download
+            >
+              Download sample JSON
+            </a>
             <button
               className="primary-button"
               type="submit"
               disabled={!json.trim() || pending}
             >
-              Analyze source bundle
+              {pending ? "Working…" : "Save and apply dataset"}
             </button>
           </div>
           <div role="status">
             {report && (
               <>
                 <Tag>
-                  {report.mode === "synthetic"
-                    ? "Synthetic pilot sample"
-                    : "Submitted source bundle"}
+                  {report.mode === "active"
+                    ? report.dataKind === "synthetic"
+                      ? "Active uploaded simulation"
+                      : "Active uploaded records"
+                    : "Synthetic pilot sample"}
                 </Tag>{" "}
                 <span className="muted">
+                  {report.mode === "active" ? report.name + " · " : ""}
                   {report.from} through {report.through}
                 </span>
               </>
             )}
+            {notice && <p>{notice}</p>}
           </div>
           {error && <p role="alert">{error}</p>}
         </form>
@@ -690,7 +764,10 @@ export function Pilot() {
           </div>
         </>
       )}
-      <PilotTools />
+      <PilotTools
+        key={report?.mode === "active" ? report.name : "demo"}
+        report={report}
+      />
     </>
   );
 }

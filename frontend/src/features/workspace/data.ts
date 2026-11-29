@@ -11,8 +11,14 @@ export const sections = [
 ] as const;
 
 export type Section = (typeof sections)[number]["id"];
-export type Period = "Aug 2026" | "Jul 2026";
-export type Channel = "Shopify" | "Amazon" | "Myntra";
+export type Period = string;
+export type Channel =
+  | "Shopify"
+  | "Self website"
+  | "Amazon"
+  | "Myntra"
+  | "Corporate gifting"
+  | "Popups";
 
 export const periods = ["Jul 2026", "Aug 2026"] as const;
 

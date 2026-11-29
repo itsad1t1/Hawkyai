@@ -845,6 +845,30 @@ details ul {
 .scenario-field input[aria-invalid="true"] {
   border-color: #b0472e;
 }
+
+.scenario-channels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+.scenario-channels legend {
+  margin-bottom: 6px;
+}
+
+.scenario-channels label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.scenario-channels input[type="checkbox"] {
+  width: auto;
+  appearance: auto;
+}
 @media (max-width: 1050px) {
   .workspace {
     grid-template-columns: 200px minmax(0, 1fr);

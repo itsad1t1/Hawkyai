@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import {
   channelLabel,
-  periods,
   products,
   rate,
   reasons,
@@ -18,7 +17,11 @@ import {
   type SimulationResult,
 } from "./simulation-model";
 import { pilotRequest } from "./pilot-api";
-import type { OverviewAnalytics } from "../../lib/api/analytics";
+import type {
+  AnalyticsMonth,
+  OverviewAnalytics,
+  ReturnsAnalytics,
+} from "../../lib/api/analytics";
 
 const amount = new Intl.NumberFormat("en-IN", {
   style: "currency",
@@ -35,7 +38,7 @@ const available = (
 const initialScope = {
   name: "",
   period: "Aug 2026" as Period,
-  channel: "all" as Channel | "all",
+  channels: [] as Channel[],
   sku: "",
   segment: "",
   reason: "",
@@ -164,18 +167,68 @@ function NumericField({
   );
 }
 
-export function Simulation({ analytics }: { analytics: OverviewAnalytics }) {
-  const [values, setValues] = useState<NumericInputs>(initialScenario);
-  const [scope, setScope] = useState(initialScope);
-  const [fixtureRate, setFixtureRate] = useState<number>();
-  const [origin, setOrigin] = useState("Custom example");
-  const [advanced, setAdvanced] = useState(false);
-  const { channels } =
-    analytics.months.find(({ period }) => period === scope.period) ??
-    analytics.months[0];
-  const selected = channels.filter(
-    (row) => scope.channel === "all" || row.name === scope.channel,
+function baselineFor(
+  month: AnalyticsMonth,
+  selection: Channel[],
+  uploaded: boolean,
+) {
+  const selected = month.channels.filter(
+    ({ name }) => !selection.length || selection.includes(name),
   );
+  const orders = selected.reduce((sum, row) => sum + row.orders, 0);
+  const returned = selected.reduce((sum, row) => sum + row.returns, 0);
+  const refunds = selected.reduce(
+    (sum, row) => sum + (row.reported_refunds_inr ?? 0),
+    0,
+  );
+  return {
+    orders: orders || undefined,
+    baseline: orders ? Number(rate(returned, orders)) : undefined,
+    exact: orders ? (returned * 100) / orders : undefined,
+    pickup: uploaded ? undefined : initialScenario.pickup,
+    refund:
+      uploaded && returned
+        ? Number((refunds / returned).toFixed(2))
+        : undefined,
+  };
+}
+
+export function Simulation({
+  analytics,
+  dataset,
+}: {
+  analytics: OverviewAnalytics;
+  dataset?: ReturnsAnalytics;
+}) {
+  const latest = analytics.months.at(-1)!;
+  const uploaded = analytics.data_mode === "uploaded";
+  const reference = baselineFor(latest, [], uploaded);
+  const initialValues = uploaded
+    ? {
+        ...initialScenario,
+        orders: reference.orders,
+        baseline: reference.baseline,
+        pickup: reference.pickup,
+        refund: reference.refund,
+        after: Number(((reference.exact ?? 0) * 0.75).toFixed(1)),
+      }
+    : initialScenario;
+  const [values, setValues] = useState<NumericInputs>(initialValues);
+  const [scope, setScope] = useState({
+    ...initialScope,
+    period: latest.period,
+  });
+  const [fixtureRate, setFixtureRate] = useState<number | undefined>(
+    uploaded ? reference.exact : undefined,
+  );
+  const [origin, setOrigin] = useState(
+    uploaded ? "Uploaded baseline" : "Custom example",
+  );
+  const [customAfter, setCustomAfter] = useState(false);
+  const [advanced, setAdvanced] = useState(false);
+  const month =
+    analytics.months.find(({ period }) => period === scope.period) ?? latest;
+  const { channels } = month;
   const fields = (items: Field[]) =>
     items.map((item) => (
       <NumericField
@@ -184,6 +237,7 @@ export function Simulation({ analytics }: { analytics: OverviewAnalytics }) {
         values={values}
         update={(key, value) => {
           if (key === "orders" || key === "baseline") setFixtureRate(undefined);
+          if (key === "after") setCustomAfter(true);
           setValues((previous) => ({ ...previous, [key]: value }));
           setOrigin("Custom scenario");
         }}
@@ -218,7 +272,9 @@ export function Simulation({ analytics }: { analytics: OverviewAnalytics }) {
   ].some(({ key, min = 0, max = 1000000000, step }) => {
     const value = values[key];
     return value === undefined
-      ? key in initialScenario && initialScenario[key] !== undefined
+      ? key in initialScenario &&
+          initialScenario[key] !== undefined &&
+          !(uploaded && key === "pickup")
       : value < min || value > max || (step === 1 && !Number.isInteger(value));
   });
   const input = invalid
@@ -226,7 +282,7 @@ export function Simulation({ analytics }: { analytics: OverviewAnalytics }) {
     : JSON.stringify({
         ...values,
         baseline: fixtureRate ?? values.baseline,
-        channel: scope.channel,
+        channels: scope.channels,
         period: scope.period,
       });
   const [calculated, setCalculated] = useState<{
@@ -260,50 +316,72 @@ export function Simulation({ analytics }: { analytics: OverviewAnalytics }) {
     };
   }, [input, attempt]);
   const cohortSelected = Boolean(scope.sku || scope.segment || scope.reason);
-  const scopeSelect = (
-    <label>
-      Sales channel
-      <select
-        value={scope.channel}
-        onChange={(event) => {
-          setScope({
-            ...scope,
-            channel: event.target.value as typeof scope.channel,
-            sku: "",
-            segment: "",
-            reason: "",
-          });
-          setFixtureRate(undefined);
-          setOrigin("Custom scenario");
-        }}
-      >
-        <option value="all">All channels</option>
-        {channels.map(({ name }) => (
-          <option key={name} value={name}>
-            {channelLabel(name)}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-
-  function loadFixture() {
-    const totalOrders = selected.reduce((sum, row) => sum + row.orders, 0);
-    const returned = selected.reduce((sum, row) => sum + row.returns, 0);
-    setValues({
-      ...values,
-      orders: totalOrders,
-      baseline: Number(rate(returned, totalOrders)),
-    });
-    setFixtureRate((returned * 100) / totalOrders);
-    setOrigin(scope.period + " fixture baseline");
+  function applyBaseline(period: AnalyticsMonth, selection: Channel[]) {
+    const baseline = baselineFor(period, selection, uploaded);
+    setValues((previous) => ({
+      ...previous,
+      orders: baseline.orders,
+      baseline: baseline.baseline,
+      ...(uploaded && {
+        refund: baseline.refund,
+        ...(!customAfter && {
+          after: Number(((baseline.exact ?? 0) * 0.75).toFixed(1)),
+        }),
+      }),
+    }));
+    setFixtureRate(baseline.exact);
+    setOrigin(
+      period.period + (uploaded ? " uploaded baseline" : " fixture baseline"),
+    );
   }
 
+  function selectChannels(selection: Channel[]) {
+    setScope({
+      ...scope,
+      channels: selection,
+      sku: "",
+      segment: "",
+      reason: "",
+    });
+    applyBaseline(month, selection);
+  }
+
+  const scopeSelect = (
+    <fieldset className="scenario-channels">
+      <legend>Sales channels</legend>
+      <label>
+        <input
+          type="checkbox"
+          checked={!scope.channels.length}
+          onChange={() => selectChannels([])}
+        />{" "}
+        All channels
+      </label>
+      {channels.map(({ name }) => (
+        <label key={name}>
+          <input
+            type="checkbox"
+            checked={scope.channels.includes(name)}
+            onChange={(event) =>
+              selectChannels(
+                event.target.checked
+                  ? [...scope.channels, name]
+                  : scope.channels.filter((value) => value !== name),
+              )
+            }
+          />{" "}
+          {channelLabel(name)}
+        </label>
+      ))}
+    </fieldset>
+  );
+
   function reset() {
-    setValues(initialScenario);
-    setFixtureRate(undefined);
-    setScope(initialScope);
-    setOrigin("Custom example");
+    setValues(initialValues);
+    setFixtureRate(uploaded ? reference.exact : undefined);
+    setScope({ ...initialScope, period: latest.period });
+    setOrigin(uploaded ? "Uploaded baseline" : "Custom example");
+    setCustomAfter(false);
   }
 
   return (
@@ -387,19 +465,29 @@ export function Simulation({ analytics }: { analytics: OverviewAnalytics }) {
                   />
                 </label>
                 <label>
-                  Reference fixture period
+                  Reference period
                   <select
                     value={scope.period}
                     onChange={(event) => {
+                      const selected = analytics.months.find(
+                        ({ period }) => period === event.target.value,
+                      );
+                      if (!selected) return;
+                      const names = scope.channels.filter((name) =>
+                        selected.channels.some((row) => row.name === name),
+                      );
                       setScope({
                         ...scope,
-                        period: event.target.value as Period,
+                        period: selected.period,
+                        channels: names,
+                        sku: "",
+                        segment: "",
+                        reason: "",
                       });
-                      setFixtureRate(undefined);
-                      setOrigin("Custom scenario");
+                      applyBaseline(selected, names);
                     }}
                   >
-                    {periods.map((period) => (
+                    {analytics.months.map(({ period }) => (
                       <option key={period}>{period}</option>
                     ))}
                   </select>
@@ -416,15 +504,20 @@ export function Simulation({ analytics }: { analytics: OverviewAnalytics }) {
                     }}
                   >
                     <option value="">All products</option>
-                    {products.map((item) => (
-                      <option key={item.sku} value={item.sku}>
+                    {(dataset?.products ?? products).map((item) => (
+                      <option
+                        key={
+                          item.sku + "/" + ("colour" in item ? item.colour : "")
+                        }
+                        value={item.sku}
+                      >
                         {item.product} · {item.sku}
                       </option>
                     ))}
                   </select>
                 </label>
                 <label>
-                  Customer segment
+                  {uploaded ? "Sale cohort" : "Customer segment"}
                   <select
                     value={scope.segment}
                     onChange={(event) => {
@@ -434,8 +527,14 @@ export function Simulation({ analytics }: { analytics: OverviewAnalytics }) {
                     }}
                   >
                     <option value="">All segments</option>
-                    <option>First purchase</option>
-                    <option>Repeat customer</option>
+                    {(
+                      dataset?.cohorts.map(({ name }) => name) ?? [
+                        "First purchase",
+                        "Repeat customer",
+                      ]
+                    ).map((name) => (
+                      <option key={name}>{name}</option>
+                    ))}
                   </select>
                 </label>
                 <label>
@@ -449,7 +548,7 @@ export function Simulation({ analytics }: { analytics: OverviewAnalytics }) {
                     }}
                   >
                     <option value="">All reasons</option>
-                    {reasons.map((reason) => (
+                    {(dataset?.reasons ?? reasons).map((reason) => (
                       <option key={reason.name}>{reason.name}</option>
                     ))}
                   </select>
@@ -475,7 +574,7 @@ export function Simulation({ analytics }: { analytics: OverviewAnalytics }) {
             </Card>
             <Card
               title="Reverse logistics and recovery"
-              description="Channel pickup overrides use fixture order mix for multi-channel scenarios."
+              description="Channel pickup overrides apply to the selected mix. Uploaded pickup averages use observed returns and QC coverage."
             >
               <div className="scenario-fields">{fields(logistics)}</div>
             </Card>
@@ -503,10 +602,12 @@ export function Simulation({ analytics }: { analytics: OverviewAnalytics }) {
               <div className="scenario-fields">{scopeSelect}</div>
               <button
                 className="secondary-button"
-                onClick={loadFixture}
+                onClick={() => applyBaseline(month, scope.channels)}
                 disabled={cohortSelected}
               >
-                Load fixture baseline
+                {uploaded
+                  ? "Reload uploaded baseline"
+                  : "Load fixture baseline"}
               </button>
               {cohortSelected && (
                 <p className="muted">
@@ -626,7 +727,7 @@ export function Simulation({ analytics }: { analytics: OverviewAnalytics }) {
                     <strong>{String(label)}</strong>
                     <p>
                       {count.format(outcome.returns)} returns ·{" "}
-                      {amount.format(outcome.savings)} pickup savings ·{" "}
+                      {available(outcome.savings)} pickup savings ·{" "}
                       {available(outcome.refunds)} refunds avoided
                     </p>
                   </div>

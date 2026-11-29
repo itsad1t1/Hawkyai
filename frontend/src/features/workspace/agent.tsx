@@ -84,7 +84,7 @@ function AgentReply({ question }: { question: string }) {
   );
 }
 
-export function IntelligenceAgent() {
+export function IntelligenceAgent({ datasetName }: { datasetName?: string } = {}) {
   const { snapshot, error, busy, save, retry } = useWorkspaceStorage();
   const [active, setActive] = useState<string | null>("example");
   const [draft, setDraft] = useState("");
@@ -176,7 +176,7 @@ export function IntelligenceAgent() {
         </Card>
         <Card
           title={title}
-          description="Aug 2026 · All channels · Fixture analysis"
+          description={datasetName ?? "Aug 2026 · All channels · Fixture analysis"}
         >
           <div className="agent-exchanges" aria-live="polite">
             {questions.map((question, index) => (
@@ -216,7 +216,7 @@ export function IntelligenceAgent() {
               Send <Send size={16} />
             </button>
           </form>
-          <Tag>Fixture-based demo</Tag>
+          <Tag>{datasetName ? "Uploaded records" : "Fixture-based demo"}</Tag>
         </Card>
       </div>
     </>

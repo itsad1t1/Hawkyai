@@ -37,16 +37,16 @@ export type NumericInputs = {
   [Key in keyof typeof initialScenario]: number | undefined;
 };
 
-type Sensitivity = { returns: number; savings: number; refunds: number | null };
+type Sensitivity = { returns: number; savings: number | null; refunds: number | null };
 
 export type SimulationResult = {
   effectiveRate: number;
-  effectivePickup: number;
+  effectivePickup: number | null;
   baselineReturns: number;
   scenarioReturns: number;
   scenarioOrders: number;
   avoided: number;
-  pickupSavings: number;
+  pickupSavings: number | null;
   refundsAvoided: number | null;
   reduction: number;
   targetMet: boolean;

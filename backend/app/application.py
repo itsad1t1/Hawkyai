@@ -9,7 +9,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from starlette.middleware.base import RequestResponseEndpoint
 from starlette.responses import Response
 
+from .account_analytics import router as account_analytics_router
 from .analytics import router as analytics_router
+from .datasets import router as dataset_router
 from .intelligence import router as intelligence_router
 from .pilot import router as pilot_router
 from .simulation import router as simulation_router
@@ -38,6 +40,8 @@ logger = logging.getLogger(__name__)
 app = FastAPI(title="Breltz Return Intelligence API", version="0.1.0")
 app.include_router(workspace_router)
 app.include_router(analytics_router)
+app.include_router(account_analytics_router)
+app.include_router(dataset_router)
 app.include_router(intelligence_router)
 app.include_router(pilot_router)
 app.include_router(simulation_router)

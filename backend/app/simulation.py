@@ -1,25 +1,31 @@
 from math import ceil, floor
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from .analytics import MONTHS, Period, percentage
+from .analytics import MONTHS, percentage
+from .datasets import active_dataset
+from .pilot_data import SourceBundle
 from .workspace import actor
 
 router = APIRouter(prefix="/api/v1", dependencies=[Depends(actor)])
 Percent = Annotated[float, Field(ge=0, le=100)]
 Amount = Annotated[float, Field(ge=0, le=1_000_000_000)]
+SalesChannel = Literal[
+    "Shopify", "Self website", "Amazon", "Myntra", "Corporate gifting", "Popups"
+]
 
 
 class Scenario(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
-    period: Period = "Aug 2026"
-    channel: Literal["all", "Shopify", "Amazon", "Myntra"] = "all"
+    period: Annotated[str, Field(min_length=1, max_length=16)] = "Aug 2026"
+    channel: Literal["all"] | SalesChannel = "all"
+    channels: tuple[SalesChannel, ...] = Field(default=(), max_length=5)
     orders: Annotated[int, Field(ge=1, le=100_000_000)]
     baseline: Percent
     after: Percent
-    pickup: Annotated[float, Field(ge=0, le=1_000_000)]
+    pickup: Annotated[float, Field(ge=0, le=1_000_000)] | None = None
     target: Percent = 12
     coverage: Percent = 100
     eligibility: Percent = 100
@@ -52,26 +58,72 @@ class Scenario(BaseModel):
     highRefund: Amount | None = None
 
 
-def weighted_pickup(data: Scenario) -> float:
+def weighted_pickup(data: Scenario, bundle: SourceBundle | None) -> float | None:
     overrides = {
         "Shopify": data.shopifyPickup,
+        "Self website": data.shopifyPickup,
         "Amazon": data.amazonPickup,
         "Myntra": data.myntraPickup,
     }
-    selected = [
-        (name, orders)
-        for name, orders, _ in MONTHS[data.period]
-        if data.channel in ("all", name)
-    ]
-    return sum(
-        orders * (overrides[name] if overrides[name] is not None else data.pickup)
-        for name, orders in selected
-    ) / sum(orders for _, orders in selected)
+    names = set(data.channels) or ({data.channel} if data.channel != "all" else set())
+    if bundle is None:
+        selected = [
+            (name, orders, None)
+            for name, orders, _ in MONTHS.get(data.period, [])
+            if not names or name in names
+        ]
+    else:
+        inspections = {row.order_id: row.pickup for row in bundle.inspections}
+        relevant = [
+            order
+            for order in bundle.orders
+            if order.placed.strftime("%Y-%m") == data.period
+            and (not names or order.channel in names)
+        ]
+        if not relevant:
+            raise HTTPException(
+                422, "Select a period and channels in the active dataset."
+            )
+        selected = []
+        for name in {order.channel for order in relevant}:
+            returns = [
+                order
+                for order in relevant
+                if order.channel == name and order.status == "returned"
+            ]
+            if returns:
+                covered = all(order.id in inspections for order in returns)
+                observed = (
+                    sum(inspections[order.id] for order in returns) / len(returns)
+                    if covered
+                    else None
+                )
+                selected.append((name, len(returns), observed))
+        if not selected:
+            return data.pickup
+    if not selected:
+        raise HTTPException(422, "Select available sales channels for this period.")
+    weighted = []
+    for name, weight, observed in selected:
+        override = overrides.get(name)
+        cost = (
+            override
+            if override is not None
+            else data.pickup
+            if data.pickup is not None
+            else observed
+        )
+        if cost is None:
+            return None
+        weighted.append((weight, cost))
+    return sum(weight * cost for weight, cost in weighted) / sum(
+        weight for weight, _ in weighted
+    )
 
 
 @router.post("/simulation")
-def simulate(data: Scenario):
-    pickup = weighted_pickup(data)
+def simulate(data: Scenario, subject: Annotated[str, Depends(actor)]):
+    pickup = weighted_pickup(data, active_dataset(subject))
     coverage = data.coverage / 100
     eligibility = data.eligibility / 100
     orders = floor(data.orders * (1 + data.volumeChange / 100) + 0.5)
@@ -89,6 +141,7 @@ def simulate(data: Scenario):
         refund = data.orderValue * data.refundShare / 100
     per_return = None
     costs = (
+        pickup,
         refund,
         data.contribution,
         data.fee,
@@ -100,6 +153,7 @@ def simulate(data: Scenario):
     )
     if all(value is not None for value in costs):
         (
+            pickup,
             refund_value,
             margin,
             fee,
@@ -147,7 +201,9 @@ def simulate(data: Scenario):
         per_refund = refund if refund_override is None else refund_override
         return {
             "returns": count,
-            "savings": avoided * per_pickup * eligibility,
+            "savings": avoided * per_pickup * eligibility
+            if per_pickup is not None
+            else None,
             "refunds": avoided * per_refund if per_refund is not None else None,
         }
 
@@ -158,7 +214,7 @@ def simulate(data: Scenario):
         "scenarioReturns": returns,
         "scenarioOrders": orders,
         "avoided": avoided,
-        "pickupSavings": avoided * pickup * eligibility,
+        "pickupSavings": avoided * pickup * eligibility if pickup is not None else None,
         "refundsAvoided": refunds_avoided,
         "reduction": data.baseline - effective_rate,
         "targetMet": effective_rate < data.target,

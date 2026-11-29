@@ -7,6 +7,9 @@ export type ChannelMetrics = ReturnCounts & {
   name: Channel;
   gross_sales_inr: number | null;
   reported_refunds_inr: number | null;
+  average_refund_inr?: number | null;
+  average_pickup_inr?: number | null;
+  inspected?: number;
 };
 export type AnalyticsMonth = {
   period: Period;
@@ -16,7 +19,7 @@ export type AnalyticsMonth = {
   contribution_margin_pct: number | null;
 };
 export type OverviewAnalytics = {
-  data_mode: "synthetic";
+  data_mode: "synthetic" | "uploaded";
   months: AnalyticsMonth[];
 };
 export type CreativeCounts = {
@@ -28,16 +31,58 @@ export type CreativeCounts = {
 };
 type Reason = { name: string; value: number };
 export type ReturnsAnalytics = {
-  data_mode: "synthetic";
+  data_mode: "synthetic" | "uploaded";
   month: AnalyticsMonth;
   website: ChannelMetrics;
   reasons: Reason[];
-  top_reason: Reason;
+  top_reason: Reason | null;
   products: (ReturnCounts & { product: string; sku: string; colour: string })[];
   cohorts: (ReturnCounts & { name: string })[];
   return_to_origin: { orders: number; count: number; rate: number | null };
-  unused_grade_a_pct: number;
+  unused_grade_a_pct: number | null;
 };
+
+export type UploadedCreative = {
+  label: string;
+  matched: number;
+  returns: number;
+  spend: number;
+  gross: number;
+  refunds: number;
+  retained: number;
+  grossRoas: number | null;
+  retainedRoas: number | null;
+};
+
+export type UploadedFinding = {
+  id: string;
+  title: string;
+  evidence: string[];
+  hypothesis: string;
+  matches: number;
+};
+
+export type AccountAnalytics = {
+  name: string;
+  dataKind: "synthetic" | "provided";
+  overview: OverviewAnalytics;
+  returns: ReturnsAnalytics;
+  creatives: UploadedCreative[];
+  attribution: Record<string, number>;
+  findings: UploadedFinding[];
+  sources: { name: string; count: number }[];
+};
+
+export async function getAccountAnalytics(
+  subject: string,
+): Promise<AccountAnalytics | null | undefined> {
+  try {
+    const response = await fetchBackend(subject, "/api/v1/dataset/dashboard");
+    if (response.ok) return await response.json();
+  } catch {
+    // Avoid displaying the default fixtures when account storage is unavailable.
+  }
+}
 
 async function fetchAnalytics(subject: string, path: string) {
   try {

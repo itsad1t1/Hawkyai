@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, StringConstraints
 router = APIRouter(prefix="/api/v1/workspace")
 credentials = HTTPBearer(auto_error=False)
 Decision = Literal["Approved", "Rejected"]
-Finding = Literal["fit", "capacity", "listing"]
+Finding = Literal["fit", "capacity", "listing", "marketplace", "colour", "bracketing"]
 Question = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)
 ]
@@ -86,9 +86,11 @@ def snapshot(connection, subject):
             """
             SELECT DISTINCT ON (finding) finding, decision
               FROM hawky_decisions WHERE subject = %s
+               AND dataset_uploaded_at IS NOT DISTINCT FROM
+                   (SELECT uploaded_at FROM hawky_datasets WHERE subject = %s)
              ORDER BY finding, sequence DESC
             """,
-            (subject,),
+            (subject, subject),
         ).fetchall()
     )
     conversations = connection.execute(
@@ -130,9 +132,10 @@ def write_workspace(change: Change, subject: Annotated[str, Depends(actor)]):
         else:
             connection.execute(
                 """
-                INSERT INTO hawky_decisions (subject, event, finding, decision)
-                VALUES (%s, %s, %s, %s) ON CONFLICT (subject, event) DO NOTHING
+                INSERT INTO hawky_decisions (subject, event, finding, decision, dataset_uploaded_at)
+                VALUES (%s, %s, %s, %s, (SELECT uploaded_at FROM hawky_datasets WHERE subject = %s))
+                ON CONFLICT (subject, event) DO NOTHING
                 """,
-                (subject, change.id, change.finding, change.decision),
+                (subject, change.id, change.finding, change.decision, subject),
             )
         return snapshot(connection, subject)

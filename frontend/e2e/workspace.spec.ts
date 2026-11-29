@@ -178,11 +178,18 @@ test("calculates and resets the reference scenario and loads channel fixtures", 
     page.getByRole("spinbutton", { name: "Baseline return rate (%)" }),
   ).toHaveValue("20.9");
   await expect(page.getByText("459", { exact: true })).toBeVisible();
-  await page.getByLabel("Sales channel").selectOption("Shopify");
-  await page.getByRole("button", { name: "Load fixture baseline" }).click();
+  await page.getByRole("checkbox", { name: "Self website" }).check();
   await expect(
     page.getByRole("spinbutton", { name: "Delivered orders" }),
   ).toHaveValue("1250");
+  await page.getByRole("checkbox", { name: "Amazon" }).check();
+  await expect(
+    page.getByRole("spinbutton", { name: "Delivered orders" }),
+  ).toHaveValue("1850");
+  await page.getByRole("checkbox", { name: "All channels" }).check();
+  await expect(
+    page.getByRole("spinbutton", { name: "Delivered orders" }),
+  ).toHaveValue("2200");
 });
 
 test("submits pilot records, reviews claims, and routes a delivery exception", async ({
@@ -193,11 +200,6 @@ test("submits pilot records, reviews claims, and routes a delivery exception", a
     page
       .getByRole("table", { name: "Sales channels" })
       .getByRole("row", { name: /Corporate gifting/ }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Load sample records" }).click();
-  await page.getByRole("button", { name: "Analyze source bundle" }).click();
-  await expect(
-    page.getByText("Submitted source bundle", { exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Check claims" }).click();
   await expect(
@@ -216,4 +218,28 @@ test("submits pilot records, reviews claims, and routes a delivery exception", a
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390,
   );
+  await page
+    .getByLabel("Upload JSON file")
+    .setInputFiles("public/samples/breltz-return-pilot.json");
+  await page.getByRole("button", { name: "Save and apply dataset" }).click();
+  await expect(
+    page.getByText("Active uploaded simulation", { exact: true }),
+  ).toBeVisible();
+  await page.goto("/overview");
+  await expect(
+    page.getByText("47 of 254 eligible orders", { exact: true }),
+  ).toBeVisible();
+  await page.goto("/simulation");
+  await page.getByRole("checkbox", { name: "Myntra" }).check();
+  await expect(
+    page.getByRole("spinbutton", { name: "Delivered orders" }),
+  ).toHaveValue("39");
+  await page.getByRole("checkbox", { name: "Amazon" }).check();
+  await expect(
+    page.getByRole("spinbutton", { name: "Delivered orders" }),
+  ).toHaveValue("100");
+  await page.reload();
+  await expect(
+    page.getByRole("spinbutton", { name: "Delivered orders" }),
+  ).toHaveValue("254");
 });
