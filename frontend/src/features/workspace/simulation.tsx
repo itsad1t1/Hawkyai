@@ -177,19 +177,11 @@ function baselineFor(
   );
   const orders = selected.reduce((sum, row) => sum + row.orders, 0);
   const returned = selected.reduce((sum, row) => sum + row.returns, 0);
-  const refunds = selected.reduce(
-    (sum, row) => sum + (row.reported_refunds_inr ?? 0),
-    0,
-  );
   return {
     orders: orders || undefined,
     baseline: orders ? Number(rate(returned, orders)) : undefined,
     exact: orders ? (returned * 100) / orders : undefined,
     pickup: uploaded ? undefined : initialScenario.pickup,
-    refund:
-      uploaded && returned
-        ? Number((refunds / returned).toFixed(2))
-        : undefined,
   };
 }
 
@@ -209,7 +201,6 @@ export function Simulation({
         orders: reference.orders,
         baseline: reference.baseline,
         pickup: reference.pickup,
-        refund: reference.refund,
         after: Number(((reference.exact ?? 0) * 0.75).toFixed(1)),
       }
     : initialScenario;
@@ -323,7 +314,6 @@ export function Simulation({
       orders: baseline.orders,
       baseline: baseline.baseline,
       ...(uploaded && {
-        refund: baseline.refund,
         ...(!customAfter && {
           after: Number(((baseline.exact ?? 0) * 0.75).toFixed(1)),
         }),
@@ -445,8 +435,9 @@ export function Simulation({
       {advanced ? (
         <>
           <p className="scenario-notice">
-            Enter zero for costs or recovery that do not apply. Blank inputs
-            keep dependent estimates unavailable.
+            {uploaded
+              ? "Blank financial overrides use the uploaded records and action cost assumptions where available."
+              : "Enter zero for costs or recovery that do not apply. Blank inputs keep dependent estimates unavailable."}
           </p>
           <div className="split scenario-grid">
             <Card
@@ -564,7 +555,11 @@ export function Simulation({
             </Card>
             <Card
               title="Refunds and unit economics"
-              description="The refund override takes precedence over order value × refund share. Enter reconciled baselines at the modeled volume and horizon."
+              description={
+                uploaded
+                  ? "Refund, contribution and baseline fields use the selected uploaded records when blank. Enter values here to override those estimates."
+                  : "The refund override takes precedence over order value × refund share. Enter reconciled baselines at the modeled volume and horizon."
+              }
             >
               <div className="scenario-fields">{fields(economics)}</div>
               <p className="muted">
@@ -580,7 +575,11 @@ export function Simulation({
             </Card>
             <Card
               title="Implementation and sensitivity"
-              description="Low and high scenarios use the base value for any assumption left blank."
+              description={
+                uploaded
+                  ? "Action costs use the uploaded assumptions when supplied. Enter your own costs here to override them."
+                  : "Low and high scenarios use the base value for any assumption left blank."
+              }
             >
               <div className="scenario-fields">{fields(sensitivity)}</div>
             </Card>
@@ -680,6 +679,20 @@ export function Simulation({
         title="Projected financial outputs"
         description="Financial impact isolates the return-rate change at the simulated volume."
       >
+        {result?.financialBasis && (
+          <p className="scenario-notice">
+            Based on the selected uploaded records and any overrides.{" "}
+            {result.financialBasis.assumedZeroCosts
+              ? "Missing implementation costs default to ₹0."
+              : `Action costs used are ${amount.format(result.financialBasis.oneTimeCost)} upfront and ${amount.format(result.financialBasis.monthlyCost)} per month.`}
+            {result.financialBasis.allocatedSpend &&
+              " Paid spend is allocated by gross sales for this channel selection."}
+            {result.financialBasis.missingInspections > 0 &&
+              ` ${result.financialBasis.missingInspections} selected returns are missing QC records.`}
+            {result.financialBasis.missingSpend &&
+              " The selected period is missing reconciled spend."}
+          </p>
+        )}
         <div className="metrics scenario-finance" aria-live="polite">
           <Metric
             label="Estimated refunds avoided"
@@ -689,7 +702,7 @@ export function Simulation({
           <Metric
             label="Net impact after costs"
             value={available(result?.net)}
-            note="Contribution, logistics, recovery, and action costs"
+            note="Incremental contribution and reverse cost savings, less action costs"
           />
           <Metric
             label="Contribution margin"
@@ -700,17 +713,26 @@ export function Simulation({
             label="Break-even effective return rate"
             value={
               result?.breakEven == null
-                ? "Unavailable"
-                : "≈" + result.breakEven + "%"
+                ? result?.breakEvenUnattainable
+                  ? "Unattainable"
+                  : "Unavailable"
+                : "≈" + result.breakEven.toFixed(1) + "%"
             }
             note="Requires positive per-return impact and attainable savings"
           />
           <Metric
             label="Payback period"
-            value={available(
-              result?.payback,
-              (value) => value.toFixed(1) + " months",
-            )}
+            value={
+              result?.noPayback
+                ? "No payback"
+                : available(result?.payback, (value) =>
+                    value === 0
+                      ? "Immediate"
+                      : value < 0.1
+                        ? "<0.1 months"
+                        : value.toFixed(1) + " months",
+                  )
+            }
             note="Requires positive monthly benefit after recurring costs"
           />
         </div>

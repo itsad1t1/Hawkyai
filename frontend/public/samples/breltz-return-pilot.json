@@ -1,6 +1,7 @@
 {
   "name": "Breltz discovery simulation",
   "data_kind": "synthetic",
+  "simulation_costs": {"one_time": 5000, "monthly": 1000},
   "creator_codes": {"RIYA15": "Riya packing reel", "ANANYA15": "Ananya colour reel"},
   "specifications": {"Commuter 28L": {"capacity": 28, "laptop": 15.6}, "Voyager 40L": {"capacity": 40, "laptop": 15.6}, "Campus 22L": {"capacity": 22, "laptop": 14}},
   "orders": [

@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .analytics import percentage
 from .datasets import active_dataset
+from .finance import return_ledger
 from .pilot_data import CREATOR_CODES, DEMO, Label, Order, ProductSpec, SourceBundle
 from .workspace import actor
 
@@ -123,28 +124,11 @@ def report(bundle: SourceBundle, mode: str) -> dict:
                 else None,
             }
         )
-    delivered = [order for order in orders if order.status != "rto"]
-    returned = [order for order in delivered if order.status == "returned"]
-    gross = sum(order.gross for order in delivered)
-    refunds = sum(order.refund for order in returned)
-    retained = gross - refunds
-    pickup = sum(row.pickup for row in bundle.inspections)
-    handling = sum(row.handling for row in bundle.inspections)
-    markdown = sum(row.markdown for row in bundle.inspections)
-    cogs = sum(
-        order.cogs
-        for order in delivered
-        if order.status == "kept"
-        or (order.id in inspections and inspections[order.id].grade == "C")
-    )
-    fees = sum(order.fees for order in orders)
-    outbound = sum(order.outbound for order in orders)
-    marketing = sum(row.amount for row in bundle.spend)
-    contribution = (
-        retained - pickup - handling - markdown - cogs - fees - outbound - marketing
-    )
-    complete = len(inspections) == len(returned) and (
-        "spend" in bundle.model_fields_set or mode == "synthetic"
+    returned = [order for order in orders if order.status == "returned"]
+    marketing = (
+        sum(row.amount for row in bundle.spend)
+        if ("spend" in bundle.model_fields_set or mode == "synthetic")
+        else None
     )
     closed = [row.days for row in bundle.inspections if row.grade != "In transit"]
     website = tuple(order for order in orders if order.channel == "Self website")
@@ -195,23 +179,9 @@ def report(bundle: SourceBundle, mode: str) -> dict:
         if mode == "active"
         else [],
         "ledger": {
-            "gross": gross,
-            "refunds": refunds,
-            "retained": retained,
-            "pickup": pickup,
-            "handling": handling,
-            "markdown": markdown,
-            "cogs": cogs,
-            "fees": fees,
-            "outbound": outbound,
-            "marketing": marketing,
-            "contribution": contribution if complete else None,
-            "margin": round(contribution / retained * 100, 1)
-            if retained and complete
-            else None,
+            **return_ledger(orders, inspections, marketing),
             "inTransit": sum(row.grade == "In transit" for row in bundle.inspections),
             "averageClosedDays": round(mean(closed), 1) if closed else None,
-            "missingInspections": len(returned) - len(inspections),
         },
         "websiteReturnRate": counts(list(website))["returnRate"],
     }

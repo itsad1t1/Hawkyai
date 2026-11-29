@@ -71,6 +71,12 @@ class ProductSpec(BaseModel):
     laptop: Annotated[float, Field(gt=0, le=30)] | None = None
 
 
+class SimulationCosts(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    one_time: Money = 0
+    monthly: Money = 0
+
+
 class SourceBundle(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     name: Label = "Uploaded return records"
@@ -83,6 +89,7 @@ class SourceBundle(BaseModel):
     specifications: dict[Label, ProductSpec] = Field(
         default_factory=dict, max_length=100
     )
+    simulation_costs: SimulationCosts | None = None
 
     @model_validator(mode="after")
     def check_links(self):

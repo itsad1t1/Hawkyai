@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .analytics import MONTHS, percentage
 from .datasets import active_dataset
+from .finance import ObservedEconomics, scoped_economics
 from .pilot_data import SourceBundle
 from .workspace import actor
 
@@ -121,9 +122,66 @@ def weighted_pickup(data: Scenario, bundle: SourceBundle | None) -> float | None
     )
 
 
+def unit_impact(
+    data: Scenario,
+    observed: ObservedEconomics | None,
+    refund: float | None,
+    pickup: float | None,
+) -> float | None:
+    if refund is None or pickup is None:
+        return None
+    if observed is None:
+        required = (
+            data.contribution,
+            data.fee,
+            data.handling,
+            data.refurbishment,
+            data.disposal,
+            data.restockShare,
+            data.recovery,
+        )
+        if any(value is None for value in required):
+            return None
+    if data.contribution is not None:
+        retained = refund * data.contribution / 100
+    elif observed and observed.complete_returns:
+        # Grade C costs are already written off in the baseline ledger.
+        incremental_cogs = sum(
+            order.cogs
+            for order in observed.returns
+            if observed.inspections[order.id].grade != "C"
+        ) / len(observed.returns)
+        retained = refund - incremental_cogs
+    else:
+        return None
+    handling = data.handling
+    markdown = 0
+    if observed and observed.complete_returns:
+        volume = len(observed.returns)
+        if handling is None:
+            handling = observed.ledger["handling"] / volume
+        markdown = observed.ledger["markdown"] / volume
+    if handling is None:
+        return None
+    recovery = (data.restockShare or 0) * (data.recovery or 0) / 100
+    return (
+        retained
+        + pickup * data.eligibility / 100
+        + handling
+        + markdown
+        + (data.fee or 0)
+        + (data.refurbishment or 0)
+        + (data.disposal or 0)
+        - recovery
+    )
+
+
 @router.post("/simulation")
 def simulate(data: Scenario, subject: Annotated[str, Depends(actor)]):
-    pickup = weighted_pickup(data, active_dataset(subject))
+    bundle = active_dataset(subject)
+    names = set(data.channels) or ({data.channel} if data.channel != "all" else set())
+    observed = scoped_economics(bundle, data.period, names) if bundle else None
+    pickup = weighted_pickup(data, bundle)
     coverage = data.coverage / 100
     eligibility = data.eligibility / 100
     orders = floor(data.orders * (1 + data.volumeChange / 100) + 0.5)
@@ -139,56 +197,71 @@ def simulate(data: Scenario, subject: Annotated[str, Depends(actor)]):
     refund = data.refund
     if refund is None and data.orderValue is not None and data.refundShare is not None:
         refund = data.orderValue * data.refundShare / 100
-    per_return = None
-    costs = (
-        pickup,
-        refund,
-        data.contribution,
-        data.fee,
-        data.handling,
-        data.refurbishment,
-        data.disposal,
-        data.restockShare,
-        data.recovery,
+    if refund is None and observed and observed.returns:
+        refund = observed.ledger["refunds"] / len(observed.returns)
+    per_return = unit_impact(data, observed, refund, pickup)
+    baseline_revenue = data.baselineRevenue
+    baseline_contribution = data.baselineContribution
+    one_time, recurring = data.oneTimeCost, data.recurringCost
+    assumed_zero = False
+    if observed:
+        if observed.delivered:
+            scale = orders / observed.delivered
+            if baseline_revenue is None:
+                baseline_revenue = observed.ledger["retained"] * scale
+            if (
+                baseline_contribution is None
+                and observed.ledger["contribution"] is not None
+            ):
+                baseline_contribution = observed.ledger["contribution"] * scale
+        imported = bundle.simulation_costs
+        assumed_zero = imported is None and (one_time is None or recurring is None)
+        if one_time is None:
+            one_time = imported.one_time if imported else 0
+        if recurring is None:
+            recurring = imported.monthly if imported else 0
+
+    net = break_even = payback = margin = None
+    break_even_unattainable = no_payback = False
+    refunds_avoided = (
+        0
+        if avoided == 0 and observed
+        else avoided * refund
+        if refund is not None
+        else None
     )
-    if all(value is not None for value in costs):
-        (
-            pickup,
-            refund_value,
-            margin,
-            fee,
-            handling,
-            refurbishment,
-            disposal,
-            restock,
-            recovery,
-        ) = costs
-        per_return = (
-            refund_value * margin / 100
-            + fee
-            + pickup * eligibility
-            + handling
-            + refurbishment
-            + disposal
-            - restock * recovery / 100
-        )
-    net = monthly = break_even = payback = margin = None
-    refunds_avoided = avoided * refund if refund is not None else None
-    if per_return is not None and data.recurringCost is not None:
-        monthly = avoided * per_return / data.months - data.recurringCost
-        if data.oneTimeCost is not None:
-            action_cost = data.oneTimeCost + data.recurringCost * data.months
-            net = avoided * per_return - action_cost
-            if monthly > 0:
-                payback = data.oneTimeCost / monthly
-            if per_return > 0 and orders:
-                maximum_returns = comparable_returns - ceil(action_cost / per_return)
-                if floor(orders * effective(0) / 100 + 0.5) <= maximum_returns:
-                    break_even = percentage(maximum_returns, orders)
-    if data.baselineRevenue is not None and refunds_avoided is not None:
-        revenue = data.baselineRevenue + refunds_avoided
-        if revenue > 0 and data.baselineContribution is not None and net is not None:
-            margin = 100 * (data.baselineContribution + net) / revenue
+    benefit = (
+        0
+        if avoided == 0 and observed
+        else avoided * per_return
+        if per_return is not None
+        else None
+    )
+    if one_time is not None and recurring is not None:
+        action_cost = one_time + recurring * data.months
+        if benefit is not None:
+            net = benefit - action_cost
+            monthly = benefit / data.months - recurring
+            if monthly > 0 or (one_time == 0 and monthly == 0):
+                payback = one_time / monthly if monthly > 0 else 0
+            else:
+                no_payback = True
+        if orders and per_return is not None and per_return > 0:
+            maximum_returns = comparable_returns - ceil(action_cost / per_return)
+            if floor(orders * effective(0) / 100 + 0.5) <= maximum_returns:
+                break_even = (
+                    data.baseline
+                    if action_cost == 0
+                    else percentage(maximum_returns, orders)
+                )
+            else:
+                break_even_unattainable = True
+        elif orders and observed and not action_cost:
+            break_even = data.baseline
+    if baseline_revenue is not None and refunds_avoided is not None:
+        revenue = baseline_revenue + refunds_avoided
+        if revenue > 0 and baseline_contribution is not None and net is not None:
+            margin = 100 * (baseline_contribution + net) / revenue
 
     def sensitivity(rate, pickup_override, refund_override):
         if rate is None and pickup_override is None and refund_override is None:
@@ -222,6 +295,18 @@ def simulate(data: Scenario, subject: Annotated[str, Depends(actor)]):
         "contributionMargin": margin,
         "breakEven": break_even,
         "payback": payback,
+        "breakEvenUnattainable": break_even_unattainable,
+        "noPayback": no_payback,
+        "financialBasis": {
+            "oneTimeCost": one_time,
+            "monthlyCost": recurring,
+            "assumedZeroCosts": assumed_zero,
+            "allocatedSpend": observed.allocated_spend,
+            "missingInspections": observed.ledger["missingInspections"],
+            "missingSpend": observed.ledger["marketing"] is None,
+        }
+        if observed
+        else None,
         "low": sensitivity(data.lowRate, data.lowPickup, data.lowRefund),
         "high": sensitivity(data.highRate, data.highPickup, data.highRefund),
     }

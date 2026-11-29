@@ -201,6 +201,90 @@ def test_active_sample_updates_dashboard_evidence_and_simulation(client, monkeyp
     assert single_result["baselineReturns"] == 12
     assert multi_result["baselineReturns"] == 20
     assert single_result["effectivePickup"] > multi_result["effectivePickup"]
+    for result in (single_result, multi_result):
+        assert result["net"] > 0
+        assert result["contributionMargin"] is not None
+        assert result["breakEven"] is not None
+        assert result["payback"] > 0
+        assert result["financialBasis"]["allocatedSpend"]
+
+
+def test_simulation_reconciles_contribution_and_respects_action_cost_overrides(
+    client, monkeypatch
+):
+    order = {
+        "placed": "2026-08-05",
+        "channel": "Amazon",
+        "payment": "Prepaid",
+        "pincode": "560001",
+        "sku": "Pack",
+        "color": "Blue",
+        "cohort": "Regular",
+        "gross": 1000,
+        "cogs": 400,
+        "outbound": 30,
+        "fees": 50,
+    }
+    source = {
+        "orders": [
+            {
+                **order,
+                "id": str(index),
+                "status": "returned" if index < 2 else "kept",
+                "refund": 1000 if index < 2 else 0,
+            }
+            for index in range(10)
+        ],
+        "inspections": [
+            {
+                "order_id": "0",
+                "grade": "A",
+                "pickup": 100,
+                "handling": 20,
+                "markdown": 50,
+                "days": 5,
+            },
+            {
+                "order_id": "1",
+                "grade": "C",
+                "pickup": 100,
+                "handling": 20,
+                "markdown": 0,
+                "days": 5,
+            },
+        ],
+        "spend": [{"creative": "Pack ad", "amount": 100}],
+        "simulation_costs": {"one_time": 200, "monthly": 50},
+    }
+    bundle = SourceBundle.model_validate(source)
+    monkeypatch.setattr(simulation, "active_dataset", lambda _: bundle)
+    data = {"period": "2026-08", "orders": 10, "baseline": 20, "after": 10}
+    result = client.post("/api/v1/simulation", json=data).json()
+    assert result["refundsAvoided"] == 1000
+    assert result["net"] == 695
+    assert result["contributionMargin"] == pytest.approx(100 * 3905 / 9000)
+    assert result["breakEven"] == 10
+    assert result["payback"] == pytest.approx(200 / 895)
+    loss = client.post(
+        "/api/v1/simulation",
+        json={**data, "oneTimeCost": 5000, "recurringCost": 1000},
+    ).json()
+    assert loss["net"] == -5055
+    assert loss["breakEven"] is None and loss["breakEvenUnattainable"]
+    assert loss["payback"] is None and loss["noPayback"]
+
+    del source["simulation_costs"]
+    bundle = SourceBundle.model_validate(source)
+    default_costs = client.post("/api/v1/simulation", json=data).json()
+    assert default_costs["financialBasis"]["assumedZeroCosts"]
+    assert default_costs["net"] == 945
+    assert default_costs["payback"] == 0
+    del source["spend"]
+    bundle = SourceBundle.model_validate(source)
+    missing_spend = client.post("/api/v1/simulation", json=data).json()
+    assert missing_spend["net"] == 945
+    assert missing_spend["contributionMargin"] is None
+    assert missing_spend["financialBasis"]["missingSpend"]
 
 
 def test_uploaded_orders_without_cost_sources_never_inherit_demo_margin(

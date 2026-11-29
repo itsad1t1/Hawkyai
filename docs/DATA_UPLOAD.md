@@ -14,5 +14,8 @@ Download [the Breltz discovery simulation](../frontend/public/samples/breltz-ret
 | `spend` | One row per creative and month, with spend in whole rupees. Use `YYYY-MM` in `month` for monthly margin. Supply an empty array when paid spend is known to be zero. |
 | `creator_codes` | Code-to-creative mapping. Use the creative labels from spend. |
 | `specifications` | SKU-to-spec mapping with capacity in liters and laptop size in inches. |
+| `simulation_costs` | Optional `one_time` implementation cost and `monthly` recurring cost, in whole rupees. Blank costs default to zero and are disclosed in Simulation. |
 
 Use the logistics, sales, support, inspection, and advertising exports for the same reporting window. Missing inputs leave the affected metric unavailable. Simulation recalculates volume and the baseline from the selected period and channels, weights the return rate by delivered orders, and weights pickup costs by observed returns with inspection coverage. The default modeled improvement for an upload is 25% relative, with editable assumptions.
+
+Simulation also uses refund amounts, incremental cost of goods, pickup, QC handling and markdowns to estimate the financial effect of an avoided return. The selected period’s baseline revenue and contribution scale to simulated delivery volume. For channel subsets, shared ad spend is allocated by delivered gross sales. Break-even includes the action costs over the selected horizon, and payback divides upfront cost by monthly savings after recurring costs. The bundled sample includes illustrative action costs. Existing uploads can use the new calculation without re-uploading.

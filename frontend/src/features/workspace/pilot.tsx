@@ -62,7 +62,7 @@ type Report = {
     cogs: number;
     fees: number;
     outbound: number;
-    marketing: number;
+    marketing: number | null;
     contribution: number | null;
     margin: number | null;
     inTransit: number;

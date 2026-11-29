@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends
 
 from .analytics import percentage
 from .datasets import active_dataset
+from .finance import scoped_economics
 from .pilot import counts, grouped, report
 from .pilot_data import Order, SourceBundle
 from .workspace import actor
@@ -57,7 +58,6 @@ def overview(bundle: SourceBundle) -> dict:
     months = split_months(bundle)
     inspections = {row.order_id: row for row in bundle.inspections}
     items = []
-    spend_provided = "spend" in bundle.model_fields_set
     for month, orders in months.items():
         channels = [
             channel_metrics(
@@ -65,19 +65,7 @@ def overview(bundle: SourceBundle) -> dict:
             )
             for name in sorted({order.channel for order in orders})
         ]
-        ids = {order.id for order in orders}
-        matching_spend = tuple(
-            row for row in bundle.spend if row.month == month or len(months) == 1
-        )
-        complete_spend = spend_provided and (
-            len(months) == 1 or all(row.month for row in bundle.spend)
-        )
-        fields = {
-            "orders": orders,
-            "inspections": tuple(inspections[id_] for id_ in ids & inspections.keys()),
-            **({"spend": matching_spend} if complete_spend else {}),
-        }
-        monthly_ledger = report(SourceBundle(**fields), "submitted")["ledger"]
+        monthly_ledger = scoped_economics(bundle, month, set()).ledger
         items.append(
             {
                 "period": month,

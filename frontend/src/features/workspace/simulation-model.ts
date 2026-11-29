@@ -37,7 +37,11 @@ export type NumericInputs = {
   [Key in keyof typeof initialScenario]: number | undefined;
 };
 
-type Sensitivity = { returns: number; savings: number | null; refunds: number | null };
+type Sensitivity = {
+  returns: number;
+  savings: number | null;
+  refunds: number | null;
+};
 
 export type SimulationResult = {
   effectiveRate: number;
@@ -54,6 +58,16 @@ export type SimulationResult = {
   contributionMargin: number | null;
   breakEven: number | null;
   payback: number | null;
+  noPayback: boolean;
+  breakEvenUnattainable: boolean;
+  financialBasis: {
+    oneTimeCost: number;
+    monthlyCost: number;
+    assumedZeroCosts: boolean;
+    allocatedSpend: boolean;
+    missingInspections: number;
+    missingSpend: boolean;
+  } | null;
   low: Sensitivity | null;
   high: Sensitivity | null;
 };

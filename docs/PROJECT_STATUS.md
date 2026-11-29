@@ -13,3 +13,5 @@ The Pilot analysis page joins orders with support and QC, computes cohort return
 Customer data imports require normalized, de-identified exports. Live source connections and a real two-quarter baseline need Breltz access. Clerk live sign-in requires the production domain and Clerk production keys. See the [assignment one-pager](ASSIGNMENT_ONE_PAGER.md) for the pilot scope and success criteria.
 
 Pilot analysis accepts validated [account dataset uploads](DATA_UPLOAD.md). An upload powers Overview, Returns, Creatives, Investigations, Actions, Simulation, Sources, and the Intelligence Agent. Saved action decisions are scoped to the active dataset revision.
+
+Simulation reconciles uploaded refunds and reverse costs with the contribution ledger to calculate net impact, projected margin, break-even, and payback. Older uploads use editable zero-cost assumptions when implementation costs were omitted.
