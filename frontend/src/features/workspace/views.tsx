@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -43,6 +44,25 @@ const returnSeries = [
 
 const formatCount = (value: number) => value.toLocaleString("en-IN");
 const augustTotals = getOverview("Aug 2026").totals;
+
+const channelBrands = {
+  Shopify: { file: "shopify.svg", website: "https://www.shopify.com/" },
+  Amazon: { file: "amazon.svg", website: "https://www.amazon.in/" },
+  Myntra: { file: "myntra.png", website: "https://www.myntra.com/" },
+};
+
+const sourceBrands: Partial<Record<string, { file: string; website: string }>> =
+  {
+    ...channelBrands,
+    "Meta Ads": {
+      file: "meta.svg",
+      website: "https://www.facebook.com/business/ads",
+    },
+    Freshdesk: {
+      file: "freshdesk.svg",
+      website: "https://www.freshworks.com/freshdesk/",
+    },
+  };
 
 export function Overview() {
   const [period, setPeriod] = useState<Period>("Aug 2026");
@@ -181,7 +201,16 @@ export function Overview() {
               return (
                 <div className="channel" key={item.name}>
                   <div>
-                    <strong>{label}</strong>
+                    <strong className="channel-brand">
+                      <Image
+                        src={`/brands/${channelBrands[item.name].file}`}
+                        width={60}
+                        height={20}
+                        alt=""
+                        unoptimized
+                      />
+                      {label}
+                    </strong>
                     <strong>{value}%</strong>
                   </div>
                   <progress
@@ -665,19 +694,39 @@ export function Sources() {
         actions={<Tag>Six mock sources</Tag>}
       />
       <div className="source-grid">
-        {sources.map((source) => (
-          <Card className="source" key={source.name}>
-            <div className="source-top">
-              <span className="source-icon">
-                <Layers3 size={18} />
-              </span>
-              <Tag>{source.coverage}</Tag>
-            </div>
-            <h2>{source.name}</h2>
-            <p>{source.content}</p>
-            <div className="source-note">{source.note}</div>
-          </Card>
-        ))}
+        {sources.map((source) => {
+          const brand = sourceBrands[source.name];
+          return (
+            <Card className="source" key={source.name}>
+              <div className="source-top">
+                {brand ? (
+                  <Image
+                    className="source-logo"
+                    src={`/brands/${brand.file}`}
+                    width={92}
+                    height={30}
+                    alt=""
+                    unoptimized
+                  />
+                ) : (
+                  <span className="source-icon" aria-hidden="true">
+                    <Layers3 size={18} />
+                  </span>
+                )}
+                <Tag>{source.coverage}</Tag>
+              </div>
+              <h2>
+                {brand ? (
+                  <a href={brand.website}>{source.name}</a>
+                ) : (
+                  source.name
+                )}
+              </h2>
+              <p>{source.content}</p>
+              <div className="source-note">{source.note}</div>
+            </Card>
+          );
+        })}
       </div>
       <Card title="Data quality">
         <p className="quality">

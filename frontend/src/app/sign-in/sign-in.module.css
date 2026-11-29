@@ -43,8 +43,8 @@
   flex: none;
 }
 .mark {
-  background: #211d1a;
-  color: #fff6eb;
+  background: #fffdf9;
+  border: 1px solid #e9e0d9;
 }
 .dot {
   color: #b9432c;

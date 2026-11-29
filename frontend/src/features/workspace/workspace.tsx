@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { SignOutButton } from "@clerk/nextjs";
 import {
-  Activity,
   CircleHelp,
   Clapperboard,
   Database,
@@ -72,7 +72,13 @@ export function Workspace({ section }: { section: Section }) {
           aria-label="Hawky Return Intelligence overview"
         >
           <span className="brand-mark">
-            <Activity size={23} strokeWidth={2.4} />
+            <Image
+              src="/brands/hawky.png"
+              width={32}
+              height={32}
+              alt=""
+              unoptimized
+            />
           </span>
           <span>
             <strong>

@@ -71,8 +71,7 @@ button:disabled {
 .brand-mark {
   display: grid;
   place-items: center;
-  background: #f57c5e;
-  color: #281b14;
+  background: #fffcf7;
   width: 41px;
   height: 41px;
   border-radius: 11px;
@@ -588,6 +587,26 @@ details ul {
   border-radius: 8px;
   background: var(--coral-wash);
   color: #873521;
+}
+.source-logo {
+  width: min(92px, 44%);
+  height: 34px;
+  object-fit: contain;
+  object-position: left center;
+}
+.source h2 a:hover {
+  text-decoration: underline;
+}
+.channel-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.channel-brand img {
+  width: 55px;
+  height: 18px;
+  object-fit: contain;
+  object-position: left center;
 }
 .source p,
 .source-note,

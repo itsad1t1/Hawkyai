@@ -1,8 +1,9 @@
 import { SignIn } from "@clerk/nextjs";
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Activity, ArrowRight, LogIn } from "lucide-react";
+import { ArrowRight, LogIn } from "lucide-react";
 import {
   getWorkspaceAuth,
   workspaceDestination,
@@ -29,7 +30,13 @@ export default async function SignInPage({
           className={styles.wordmark}
         >
           <span className={styles.mark}>
-            <Activity size={21} aria-hidden="true" />
+            <Image
+              src="/brands/hawky.png"
+              width={32}
+              height={32}
+              alt=""
+              unoptimized
+            />
           </span>
           <span>
             hawky<span className={styles.dot}>.ai</span>
