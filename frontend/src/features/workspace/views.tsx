@@ -24,15 +24,15 @@ import {
   channelLabel,
   creatives,
   findings,
-  getOverview,
-  periods,
-  products,
   rate,
-  reasons,
   sources,
   type Period,
 } from "./data";
 import { Card, Heading, Metric, Table, Tag } from "./primitives";
+import type {
+  OverviewAnalytics,
+  ReturnsAnalytics,
+} from "../../lib/api/analytics";
 import { type Decision, useWorkspaceStorage } from "./persistence";
 
 const returnSeries = [
@@ -43,7 +43,10 @@ const returnSeries = [
 ];
 
 const formatCount = (value: number) => value.toLocaleString("en-IN");
-const augustTotals = getOverview("Aug 2026").totals;
+const formatRate = (value: number | null) =>
+  value === null ? "Unavailable" : value.toFixed(1) + "%";
+const formatLakh = (value: number | null) =>
+  value === null ? "Unavailable" : "₹" + (value / 100000).toFixed(2) + "L";
 
 const channelBrands = {
   Shopify: { file: "shopify.svg", website: "https://www.shopify.com/" },
@@ -64,22 +67,21 @@ const sourceBrands: Partial<Record<string, { file: string; website: string }>> =
     },
   };
 
-export function Overview() {
-  const [period, setPeriod] = useState<Period>("Aug 2026");
-  const { channels, totals, website } = getOverview(period);
-  const trend = periods.map((reading) => {
-    const month = getOverview(reading);
-    return {
-      reading,
-      Overall: Number(rate(month.totals.returns, month.totals.orders)),
-      ...Object.fromEntries(
-        month.channels.map((channel) => [
-          channelLabel(channel.name),
-          Number(rate(channel.returns, channel.orders)),
-        ]),
-      ),
-    };
-  });
+export function Overview({ analytics }: { analytics: OverviewAnalytics }) {
+  const { months } = analytics;
+  const [period, setPeriod] = useState<Period>(months.at(-1)!.period);
+  const month = months.find((item) => item.period === period) ?? months[0];
+  const { channels, totals } = month;
+  const trend = months.map((entry) => ({
+    reading: entry.period,
+    Overall: entry.totals.rate,
+    ...Object.fromEntries(
+      entry.channels.map((channel) => [
+        channelLabel(channel.name),
+        channel.rate,
+      ]),
+    ),
+  }));
 
   return (
     <>
@@ -94,7 +96,7 @@ export function Overview() {
               value={period}
               onChange={(event) => setPeriod(event.target.value as Period)}
             >
-              {periods.map((month) => (
+              {months.map(({ period: month }) => (
                 <option key={month}>{month}</option>
               ))}
             </select>
@@ -104,7 +106,7 @@ export function Overview() {
       <div className="metrics">
         <Metric
           label="Total return rate"
-          value={`${rate(totals.returns, totals.orders)}%`}
+          value={formatRate(totals.rate)}
           note={`${formatCount(totals.returns)} of ${formatCount(totals.orders)} eligible orders`}
         />
         <Metric
@@ -119,8 +121,13 @@ export function Overview() {
         />
         <Metric
           label="Net revenue and margin"
-          value="Unavailable"
-          note="Marketplace financials are missing"
+          value={formatLakh(month.net_revenue_inr)}
+          note={
+            month.contribution_margin_pct === null
+              ? "Marketplace financials are missing"
+              : formatRate(month.contribution_margin_pct) +
+                " contribution margin"
+          }
         />
       </div>
       <div className="split">
@@ -173,20 +180,15 @@ export function Overview() {
               caption="Monthly return rates"
               headers={["Period", ...returnSeries.map(({ name }) => name)]}
             >
-              {periods.map((month) => {
-                const { totals, channels } = getOverview(month);
-                return (
-                  <tr key={month}>
-                    <th scope="row">{month}</th>
-                    <td>{rate(totals.returns, totals.orders)}%</td>
-                    {channels.map((channel) => (
-                      <td key={channel.name}>
-                        {rate(channel.returns, channel.orders)}%
-                      </td>
-                    ))}
-                  </tr>
-                );
-              })}
+              {months.map(({ period: month, totals, channels }) => (
+                <tr key={month}>
+                  <th scope="row">{month}</th>
+                  <td>{formatRate(totals.rate)}</td>
+                  {channels.map((channel) => (
+                    <td key={channel.name}>{formatRate(channel.rate)}</td>
+                  ))}
+                </tr>
+              ))}
             </Table>
           </details>
         </Card>
@@ -197,7 +199,7 @@ export function Overview() {
           <div className="channel-list">
             {channels.map((item) => {
               const label = channelLabel(item.name);
-              const value = rate(item.returns, item.orders);
+              const value = item.rate;
               return (
                 <div className="channel" key={item.name}>
                   <div>
@@ -211,10 +213,10 @@ export function Overview() {
                       />
                       {label}
                     </strong>
-                    <strong>{value}%</strong>
+                    <strong>{formatRate(value)}</strong>
                   </div>
                   <progress
-                    value={Number(value)}
+                    value={value ?? undefined}
                     max={100}
                     aria-label={`${label} return rate`}
                   />
@@ -253,20 +255,16 @@ export function Overview() {
               </th>
               <td>{formatCount(channel.orders)}</td>
               <td>{formatCount(channel.returns)}</td>
-              <td>{rate(channel.returns, channel.orders)}%</td>
-              <td>
-                {channel.name === "Shopify" ? website.revenue : "Unavailable"}
-              </td>
-              <td>
-                {channel.name === "Shopify" ? website.refunds : "Unavailable"}
-              </td>
+              <td>{formatRate(channel.rate)}</td>
+              <td>{formatLakh(channel.gross_sales_inr)}</td>
+              <td>{formatLakh(channel.reported_refunds_inr)}</td>
             </tr>
           ))}
           <tr>
             <th scope="row">All channels</th>
             <td>{formatCount(totals.orders)}</td>
             <td>{formatCount(totals.returns)}</td>
-            <td>{rate(totals.returns, totals.orders)}%</td>
+            <td>{formatRate(totals.rate)}</td>
             <td>Incomplete coverage</td>
             <td>Incomplete coverage</td>
           </tr>
@@ -280,7 +278,17 @@ export function Overview() {
   );
 }
 
-export function Returns() {
+export function Returns({ analytics }: { analytics: ReturnsAnalytics }) {
+  const {
+    month,
+    website,
+    reasons,
+    products,
+    cohorts,
+    top_reason,
+    return_to_origin,
+    unused_grade_a_pct,
+  } = analytics;
   const [colour, setColour] = useState("");
   const filtered = colour
     ? products.filter((product) => product.colour === colour)
@@ -290,34 +298,34 @@ export function Returns() {
       <Heading
         title="Returns"
         description="See which reasons, products, channels, and customer groups account for returns."
-        actions={<Tag>Aug 2026 · Mock</Tag>}
+        actions={<Tag>{month.period} · Mock</Tag>}
       />
       <div className="metrics">
         <Metric
           label="Total return rate"
-          value={`${rate(augustTotals.returns, augustTotals.orders)}%`}
-          note={`${formatCount(augustTotals.returns)} of ${formatCount(augustTotals.orders)} orders across all channels`}
+          value={formatRate(month.totals.rate)}
+          note={`${formatCount(month.totals.returns)} of ${formatCount(month.totals.orders)} orders across all channels`}
         />
         <Metric
           label="Return to origin"
-          value="4.2%"
-          note="52 of 1,250 orders · tracked separately"
+          value={formatRate(return_to_origin.rate)}
+          note={`${formatCount(return_to_origin.count)} of ${formatCount(return_to_origin.orders)} orders · tracked separately`}
         />
         <Metric
           label="Top return reason"
-          value="Laptop fit"
-          note="88 of 269 website returns"
+          value={top_reason.name}
+          note={`${formatCount(top_reason.value)} of ${formatCount(website.returns)} website returns`}
         />
         <Metric
           label="Unused Grade A"
-          value="78%"
+          value={unused_grade_a_pct + "%"}
           note="Sample of returned Commuter units"
         />
       </div>
       <div className="split">
         <Card
           title="Website return reasons"
-          description="269 customer-initiated returns"
+          description={`${formatCount(website.returns)} customer-initiated returns`}
         >
           {reasons.map((reason) => (
             <div className="reason-row" key={reason.name}>
@@ -339,16 +347,15 @@ export function Returns() {
             headers={["Customer", "Returns / orders", "Rate"]}
             caption="Website customer cohorts"
           >
-            <tr>
-              <th scope="row">First purchase</th>
-              <td>205 / 820</td>
-              <td>25.0%</td>
-            </tr>
-            <tr>
-              <th scope="row">Repeat customer</th>
-              <td>64 / 430</td>
-              <td>14.9%</td>
-            </tr>
+            {cohorts.map((cohort) => (
+              <tr key={cohort.name}>
+                <th scope="row">{cohort.name}</th>
+                <td>
+                  {cohort.returns} / {cohort.orders}
+                </td>
+                <td>{formatRate(cohort.rate)}</td>
+              </tr>
+            ))}
           </Table>
         </Card>
       </div>
@@ -387,7 +394,7 @@ export function Returns() {
                 <td>{item.colour}</td>
                 <td>{item.orders}</td>
                 <td>{item.returns}</td>
-                <td>{rate(item.returns, item.orders)}%</td>
+                <td>{formatRate(item.rate)}</td>
               </tr>
             ))}
           </>
@@ -401,12 +408,12 @@ export function Returns() {
           headers={["Channel", "Orders", "Returns", "Rate"]}
           caption="Channel return rates"
         >
-          {getOverview("Aug 2026").channels.map((item) => (
+          {month.channels.map((item) => (
             <tr key={item.name}>
               <th scope="row">{item.name}</th>
               <td>{item.orders}</td>
               <td>{item.returns}</td>
-              <td>{rate(item.returns, item.orders)}%</td>
+              <td>{formatRate(item.rate)}</td>
             </tr>
           ))}
         </Table>

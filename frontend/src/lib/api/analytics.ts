@@ -1,0 +1,75 @@
+import "server-only";
+import type { Channel, Period } from "../../features/workspace/data";
+import { fetchBackend } from "./backend";
+
+type ReturnCounts = { orders: number; returns: number; rate: number | null };
+export type ChannelMetrics = ReturnCounts & {
+  name: Channel;
+  gross_sales_inr: number | null;
+  reported_refunds_inr: number | null;
+};
+export type AnalyticsMonth = {
+  period: Period;
+  channels: ChannelMetrics[];
+  totals: ReturnCounts;
+  net_revenue_inr: number | null;
+  contribution_margin_pct: number | null;
+};
+export type OverviewAnalytics = {
+  data_mode: "synthetic";
+  months: AnalyticsMonth[];
+};
+type Reason = { name: string; value: number };
+export type ReturnsAnalytics = {
+  data_mode: "synthetic";
+  month: AnalyticsMonth;
+  website: ChannelMetrics;
+  reasons: Reason[];
+  top_reason: Reason;
+  products: (ReturnCounts & { product: string; sku: string; colour: string })[];
+  cohorts: (ReturnCounts & { name: string })[];
+  return_to_origin: { orders: number; count: number; rate: number | null };
+  unused_grade_a_pct: number;
+};
+
+async function fetchAnalytics(subject: string, path: string) {
+  try {
+    const response = await fetchBackend(subject, path);
+    if (!response.ok) return;
+    const value: unknown = await response.json();
+    if (
+      typeof value === "object" &&
+      value !== null &&
+      "data_mode" in value &&
+      value.data_mode === "synthetic"
+    )
+      return value;
+  } catch {
+    // Show the workspace error state when the service cannot be reached.
+  }
+}
+
+export async function getOverviewAnalytics(subject: string) {
+  const data = await fetchAnalytics(subject, "/api/v1/overview");
+  if (
+    data &&
+    "months" in data &&
+    Array.isArray(data.months) &&
+    data.months.length
+  ) {
+    return data as OverviewAnalytics;
+  }
+}
+
+export async function getReturnsAnalytics(subject: string) {
+  const data = await fetchAnalytics(subject, "/api/v1/analytics/returns");
+  if (
+    data &&
+    "month" in data &&
+    "products" in data &&
+    "reasons" in data &&
+    "cohorts" in data
+  ) {
+    return data as ReturnsAnalytics;
+  }
+}

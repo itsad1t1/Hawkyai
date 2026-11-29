@@ -1,4 +1,4 @@
-import { SignJWT } from "jose";
+import { fetchBackend } from "../../../lib/api/backend";
 import { workspaceOrigin } from "../../../lib/auth/config";
 import { getSession } from "../../../lib/auth/session";
 
@@ -11,37 +11,10 @@ async function forward(request: Request, body?: string) {
       { code: "sign_in_required" },
       { status: 401, headers },
     );
-  const key = process.env.HAWKY_WORKSPACE_SECRET;
-  const backend = process.env.BACKEND_API_URL;
-  if (!key || key.length < 32 || !backend) {
-    return Response.json(
-      { code: "storage_unavailable" },
-      { status: 503, headers },
-    );
-  }
   try {
-    const token = await new SignJWT({})
-      .setProtectedHeader({ alg: "HS256" })
-      .setIssuer("hawky-web")
-      .setAudience(
-        process.env.VERCEL_ENV === "preview"
-          ? "hawky-workspace-preview"
-          : "hawky-workspace",
-      )
-      .setSubject(session.subject)
-      .setIssuedAt()
-      .setExpirationTime("30s")
-      .sign(new TextEncoder().encode(key));
-    const upstream = await fetch(new URL("/api/v1/workspace", backend), {
+    const upstream = await fetchBackend(session.subject, "/api/v1/workspace", {
       body,
       method: request.method,
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      cache: "no-store",
-      redirect: "error",
-      signal: AbortSignal.timeout(12000),
     });
     if (upstream.ok) return Response.json(await upstream.json(), { headers });
     if (upstream.status === 422) {

@@ -28,4 +28,4 @@ def test_health_contract():
 
 
 def test_future_api_is_not_exposed():
-    assert asyncio.run(get("/api/v1/overview")).status_code == 404
+    assert asyncio.run(get("/api/v1/creatives")).status_code == 404

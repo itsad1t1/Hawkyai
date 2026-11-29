@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ComponentType, type ReactNode } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { SignOutButton } from "@clerk/nextjs";
@@ -20,14 +20,7 @@ import {
 import { sections, type Section } from "./data";
 import { IntelligenceAgent } from "./agent";
 import { Simulation } from "./simulation";
-import {
-  Overview,
-  Returns,
-  Creatives,
-  Investigations,
-  Actions,
-  Sources,
-} from "./views";
+import { Creatives, Investigations, Actions, Sources } from "./views";
 
 import { Tag } from "./primitives";
 
@@ -41,10 +34,8 @@ const icons = {
   simulation: FlaskConical,
   sources: Database,
 };
-const views = {
+const views: Partial<Record<Section, ComponentType>> = {
   "intelligence-agent": IntelligenceAgent,
-  overview: Overview,
-  returns: Returns,
   creatives: Creatives,
   investigations: Investigations,
   actions: Actions,
@@ -52,7 +43,13 @@ const views = {
   sources: Sources,
 };
 
-export function Workspace({ section }: { section: Section }) {
+export function Workspace({
+  section,
+  children,
+}: {
+  section: Section;
+  children?: ReactNode;
+}) {
   const [menu, setMenu] = useState(false);
   const View = views[section];
   const active = sections.find((item) => item.id === section)?.label;
@@ -143,7 +140,7 @@ export function Workspace({ section }: { section: Section }) {
           </SignOutButton>
         </div>
         <main className="content" id="workspace-content">
-          <View />
+          {children ?? (View && <View />)}
           <footer className="workspace-footer">
             <Tag>Mock data</Tag>
             <span>
