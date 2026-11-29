@@ -1,0 +1,13 @@
+# Breltz Bags return-reduction pilot
+
+**Problem.** Breltz needs to lower website post-delivery returns from roughly 21–22% to below 12% over two quarters while restoring contribution margin to at least 18% and maintaining conversion and delivery volume. The rough combined dashboard mixes returns with RTO. Track RTO separately per attempted shipment, including COD and pincode cohorts. Measure post-delivery returns per delivered order.
+
+**Discovery evidence.** The Commuter 28L fit claim says 16 inches in an ad vs. a 15.6-inch approved spec. The packing reel may overstate usable capacity and filtered footage may misrepresent colours (call 10:20–11:43). Amazon sizing imagery and an older Myntra 30 L listing are marketplace checks (12:35–13:28). The Grade A sample and low transit damage weaken the vendor-defect hypothesis (06:37–07:27). Roughly 40% of Shopify orders have proper source attribution (08:48). COD, sale timing, multi-colour orders and free-return policy warrant separate measurement.
+
+**Alternatives.** A vendor change or tighter return policy would affect broad cohorts. An ad-only ROAS view would leave refunds and channel listing issues outside the decision. Start with a controlled correction of the clearest spec and imagery discrepancies, add structured support intake, and compare retained ROAS and contribution using the same order cohorts and date range.
+
+**Prototype.** Use **Pilot analysis** to import normalized source records, join order IDs to support reasons and QC, compare COD and prepaid RTO, and reconcile gross sales, refunds, spend and reverse costs. Run the claim and return intake checks, then use **Simulation** to size a proposed correction and **Intelligence Agent** to review linked evidence. Figures are synthetic. Use the order IDs to trace the demonstration back to the records.
+
+**Measurement.** Compare like-for-like SKU, channel and sale cohorts. Hold creative audience and budget steady where feasible. Run corrections on matched or randomized cohorts and wait until the return window closes. Track website return rate, specific reasons, attributable retained ROAS, contribution margin, conversion, delivered volume and separately COD/pincode RTO. Evaluate each quarter against the threshold and follow up on any guardrail deterioration.
+
+**First real-data pass.** Request read-only dated exports for Shopify and marketplaces, Meta spend and creative metadata, creator codes and survey labels, Freshdesk reasons, Unicommerce and Shiprocket status, and reverse QC. Join exports on stable order IDs, reconcile unmatched records, and use de-identified bundles for pilot analysis. Keep confirmed observations and working hypotheses distinct from measured effects.

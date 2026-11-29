@@ -1,10 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import {
   channelLabel,
-  getOverview,
   periods,
   products,
   rate,
@@ -14,10 +13,12 @@ import {
 } from "./data";
 import { Card, Heading, Metric, Tag } from "./primitives";
 import {
-  calculateScenario,
   initialScenario,
   type NumericInputs,
+  type SimulationResult,
 } from "./simulation-model";
+import { pilotRequest } from "./pilot-api";
+import type { OverviewAnalytics } from "../../lib/api/analytics";
 
 const amount = new Intl.NumberFormat("en-IN", {
   style: "currency",
@@ -27,9 +28,9 @@ const amount = new Intl.NumberFormat("en-IN", {
 const count = new Intl.NumberFormat("en-IN");
 const percent = (value: number) => value.toFixed(1) + "%";
 const available = (
-  value: number | undefined,
+  value: number | null | undefined,
   formatter: (value: number) => string = amount.format,
-) => (value === undefined ? "Unavailable" : formatter(value));
+) => (value == null ? "Unavailable" : formatter(value));
 
 const initialScope = {
   name: "",
@@ -39,12 +40,6 @@ const initialScope = {
   segment: "",
   reason: "",
 };
-const pickupKeys = {
-  Shopify: "shopifyPickup",
-  Amazon: "amazonPickup",
-  Myntra: "myntraPickup",
-} as const;
-
 type Field = {
   key: keyof NumericInputs;
   label: string;
@@ -169,23 +164,18 @@ function NumericField({
   );
 }
 
-export function Simulation() {
+export function Simulation({ analytics }: { analytics: OverviewAnalytics }) {
   const [values, setValues] = useState<NumericInputs>(initialScenario);
   const [scope, setScope] = useState(initialScope);
   const [fixtureRate, setFixtureRate] = useState<number>();
   const [origin, setOrigin] = useState("Custom example");
   const [advanced, setAdvanced] = useState(false);
-  const { channels } = getOverview(scope.period);
+  const { channels } =
+    analytics.months.find(({ period }) => period === scope.period) ??
+    analytics.months[0];
   const selected = channels.filter(
     (row) => scope.channel === "all" || row.name === scope.channel,
   );
-  const totalOrders = selected.reduce((sum, row) => sum + row.orders, 0);
-  const pickup =
-    selected.reduce(
-      (sum, row) =>
-        sum + row.orders * (values[pickupKeys[row.name]] ?? values.pickup ?? 0),
-      0,
-    ) / totalOrders;
   const fields = (items: Field[]) =>
     items.map((item) => (
       <NumericField
@@ -231,12 +221,44 @@ export function Simulation() {
       ? key in initialScenario && initialScenario[key] !== undefined
       : value < min || value > max || (step === 1 && !Number.isInteger(value));
   });
-  const result = invalid
-    ? undefined
-    : calculateScenario(
-        { ...values, baseline: fixtureRate ?? values.baseline },
-        pickup,
-      );
+  const input = invalid
+    ? null
+    : JSON.stringify({
+        ...values,
+        baseline: fixtureRate ?? values.baseline,
+        channel: scope.channel,
+        period: scope.period,
+      });
+  const [calculated, setCalculated] = useState<{
+    input: string;
+    result?: SimulationResult;
+    error?: string;
+  }>();
+  const [attempt, setAttempt] = useState(0);
+  const result =
+    input && calculated?.input === input ? calculated.result : undefined;
+  const calculationError =
+    input && calculated?.input === input ? calculated.error : undefined;
+  useEffect(() => {
+    if (!input) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      pilotRequest<SimulationResult>(
+        "simulation",
+        JSON.parse(input),
+        controller.signal,
+      )
+        .then((result) => setCalculated({ input, result }))
+        .catch((error) => {
+          if (!controller.signal.aborted)
+            setCalculated({ input, error: error.message });
+        });
+    }, 180);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [input, attempt]);
   const cohortSelected = Boolean(scope.sku || scope.segment || scope.reason);
   const scopeSelect = (
     <label>
@@ -266,6 +288,7 @@ export function Simulation() {
   );
 
   function loadFixture() {
+    const totalOrders = selected.reduce((sum, row) => sum + row.orders, 0);
     const returned = selected.reduce((sum, row) => sum + row.returns, 0);
     setValues({
       ...values,
@@ -317,6 +340,24 @@ export function Simulation() {
           </div>
         }
       />
+      {calculationError && (
+        <div className="scenario-notice" role="alert">
+          {calculationError}{" "}
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => {
+              setCalculated(undefined);
+              setAttempt((previous) => previous + 1);
+            }}
+          >
+            Retry calculation
+          </button>
+        </div>
+      )}
+      {!invalid && !result && !calculationError && (
+        <p role="status">Calculating scenario…</p>
+      )}
       {invalid && (
         <p className="scenario-notice" role="status">
           Enter valid required inputs to calculate results. Check values on both
@@ -475,7 +516,7 @@ export function Simulation() {
               {fields(coreFields)}
               <p className="muted">
                 {percent(values.eligibility ?? 0)} pickup eligibility ·{" "}
-                {amount.format(pickup)} effective pickup cost
+                {available(result?.effectivePickup)} effective pickup cost
               </p>
             </Card>
             <Card
@@ -557,7 +598,7 @@ export function Simulation() {
           <Metric
             label="Break-even effective return rate"
             value={
-              result?.breakEven === undefined
+              result?.breakEven == null
                 ? "Unavailable"
                 : "≈" + result.breakEven + "%"
             }

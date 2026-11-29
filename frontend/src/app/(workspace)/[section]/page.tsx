@@ -1,12 +1,13 @@
 import { notFound, permanentRedirect, redirect } from "next/navigation";
 import { sections, type Section } from "../../../features/workspace/data";
-import { Overview, Returns } from "../../../features/workspace/views";
+import { Simulation } from "../../../features/workspace/simulation";
+import { Creatives, Overview, Returns } from "../../../features/workspace/views";
+import { Workspace } from "../../../features/workspace/workspace";
 import {
+  getCreativeAnalytics,
   getOverviewAnalytics,
   getReturnsAnalytics,
 } from "../../../lib/api/analytics";
-import { Workspace } from "../../../features/workspace/workspace";
-
 import { getSession } from "../../../lib/auth/session";
 
 export default async function Page({
@@ -21,13 +22,21 @@ export default async function Page({
   if (!session)
     redirect("/sign-in?" + new URLSearchParams({ next: "/" + section }));
   let content;
-  if (section === "overview") {
+  if (section === "overview" || section === "simulation") {
     const analytics = await getOverviewAnalytics(session.subject);
     content = analytics ? (
-      <Overview analytics={analytics} />
+      section === "overview" ? (
+        <Overview analytics={analytics} />
+      ) : (
+        <Simulation analytics={analytics} />
+      )
     ) : (
       <AnalyticsUnavailable />
     );
+  }
+  if (section === "creatives") {
+    const metrics = await getCreativeAnalytics(session.subject);
+    content = metrics ? <Creatives metrics={metrics} /> : <AnalyticsUnavailable />;
   }
   if (section === "returns") {
     const analytics = await getReturnsAnalytics(session.subject);

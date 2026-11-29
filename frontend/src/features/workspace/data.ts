@@ -6,6 +6,7 @@ export const sections = [
   { id: "investigations", label: "Investigations" },
   { id: "actions", label: "Actions" },
   { id: "simulation", label: "Simulation" },
+  { id: "pilot", label: "Pilot analysis" },
   { id: "sources", label: "Sources" },
 ] as const;
 
@@ -13,42 +14,10 @@ export type Section = (typeof sections)[number]["id"];
 export type Period = "Aug 2026" | "Jul 2026";
 export type Channel = "Shopify" | "Amazon" | "Myntra";
 
-const channels = {
-  "Aug 2026": [
-    { name: "Shopify", orders: 1250, returns: 269 },
-    { name: "Amazon", orders: 600, returns: 81 },
-    { name: "Myntra", orders: 350, returns: 109 },
-  ],
-  "Jul 2026": [
-    { name: "Shopify", orders: 1180, returns: 272 },
-    { name: "Amazon", orders: 580, returns: 83 },
-    { name: "Myntra", orders: 320, returns: 102 },
-  ],
-} satisfies Record<
-  Period,
-  Array<{ name: Channel; orders: number; returns: number }>
->;
-
 export const periods = ["Jul 2026", "Aug 2026"] as const;
 
 export function channelLabel(channel: Channel) {
   return channel === "Shopify" ? "Self website" : channel;
-}
-
-export function getOverview(period: Period) {
-  const rows = channels[period];
-  const totals = rows.reduce(
-    (total, row) => ({
-      orders: total.orders + row.orders,
-      returns: total.returns + row.returns,
-    }),
-    { orders: 0, returns: 0 },
-  );
-  const website =
-    period === "Aug 2026"
-      ? { revenue: "₹24.80L", refunds: "₹5.42L" }
-      : { revenue: "₹23.10L", refunds: "₹5.58L" };
-  return { channels: rows, totals, website };
 }
 
 export function rate(returns: number, orders: number) {
@@ -100,10 +69,6 @@ export const creatives = [
     name: "Fits your workday",
     creator: "Breltz Studio",
     format: "Product demo",
-    orders: 106,
-    returns: 34,
-    gross: 4.8,
-    retained: 3.2,
     claim: "16-inch laptop fit",
     approved: "15.6-inch laptop fit",
     finding: "fit",
@@ -113,10 +78,6 @@ export const creatives = [
     name: "Pack with Riya",
     creator: "Riya",
     format: "Creator reel",
-    orders: 80,
-    returns: 23,
-    gross: 4.1,
-    retained: 2.9,
     claim: "Weekend packing capacity",
     approved: "28L capacity",
     finding: "capacity",
@@ -126,10 +87,6 @@ export const creatives = [
     name: "Everyday carry",
     creator: "Breltz Studio",
     format: "Carousel",
-    orders: 125,
-    returns: 18,
-    gross: 3.9,
-    retained: 3.3,
     claim: "15.6-inch laptop fit",
     approved: "15.6-inch laptop fit",
     finding: null,
@@ -249,16 +206,3 @@ export const sources = [
     note: "Listing snapshots cannot be joined to individual orders.",
   },
 ];
-
-export function answerQuestion(question: string) {
-  const text = question.toLowerCase();
-  if (/source|coverage|attribut/.test(text))
-    return "Shopify source attribution is 40% in the demo. Amazon and Myntra use aggregate reports. See Sources for coverage and limitations.";
-  if (/roas|creative|ads/.test(text))
-    return "Fits your workday shows 4.8× gross ROAS and 3.2× retained ROAS in the attributed mock cohort. Everyday carry retains 3.3×. See Creatives for cohort counts and claim details.";
-  if (/simulation|experiment|scenario|saving/.test(text))
-    return "Simulation estimates how a change in return rate affects returns and pickup costs. Open Simulation to enter your assumptions.";
-  if (/return|laptop|fit|main|why/.test(text))
-    return "Laptop fit leads the August Shopify fixture with 88 returns. The 16-inch ad claim exceeds the approved 15.6-inch spec. This is a hypothesis, and incomplete attribution limits confidence.";
-  return "This demo has fixture answers about return reasons, creative ROAS, attribution, and scenarios. Try one of the suggested questions.";
-}

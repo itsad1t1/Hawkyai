@@ -24,8 +24,10 @@ export const config = {
     "/investigations",
     "/actions",
     "/simulation",
+    "/pilot",
     "/sources",
     "/intelligence-agent",
     "/api/workspace",
+    "/api/pilot/:path*",
   ],
 };

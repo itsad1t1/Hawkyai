@@ -1,17 +1,11 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { ArrowRight, Plus, Send } from "lucide-react";
-import {
-  answerQuestion,
-  channelLabel,
-  findings,
-  getOverview,
-  rate,
-} from "./data";
-import { Card, Heading, Metric, Tag } from "./primitives";
+import { Card, Heading, Tag } from "./primitives";
 import { useWorkspaceStorage } from "./persistence";
+import { pilotRequest } from "./pilot-api";
 
 const starterQuestion = "Where should we investigate first?";
 const prompts = [
@@ -19,65 +13,71 @@ const prompts = [
   "Show the evidence",
   "What should we change?",
 ];
-const { channels, totals } = getOverview("Aug 2026");
-const highest = channels.reduce((first, next) =>
-  next.returns / next.orders > first.returns / first.orders ? next : first,
-);
-const listing = findings.find(({ id }) => id === "listing")!;
+type Reply = {
+  answer: string;
+  method: string;
+  findings: {
+    title: string;
+    hypothesis: string;
+    sources: { id: string; text: string; grade: string | null }[];
+  }[];
+};
 
-function ChannelAnswer({ question }: { question: string }) {
-  const wantsAction = /what should we change|next action/i.test(question);
+function AgentReply({ question }: { question: string }) {
+  const [reply, setReply] = useState<Reply>();
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    pilotRequest<Reply>("ask", { question }, controller.signal)
+      .then(setReply)
+      .catch((error) => {
+        if (!controller.signal.aborted) setError(error.message);
+      });
+    return () => controller.abort();
+  }, [question, attempt]);
+
+  if (error)
+    return (
+      <div role="alert">
+        <p>{error}</p>
+        <button
+          type="button"
+          className="secondary-button"
+          onClick={() => {
+            setError("");
+            setAttempt((previous) => previous + 1);
+          }}
+        >
+          Retry answer
+        </button>
+      </div>
+    );
+  if (!reply) return <p role="status">Checking source records…</p>;
   return (
     <>
-      <h3>
-        {channelLabel(highest.name)} has the highest channel return rate at{" "}
-        {rate(highest.returns, highest.orders)}%.
-      </h3>
-      <p>
-        Across channels, {totals.returns} of{" "}
-        {totals.orders.toLocaleString("en-IN")} eligible orders returned in
-        August.
-      </p>
-      <div className="metrics">
-        {[
-          ...channels.map((channel) => ({
-            ...channel,
-            label: channelLabel(channel.name),
-          })),
-          { ...totals, label: "Overall" },
-        ].map((channel) => (
-          <Metric
-            key={channel.label}
-            label={channel.label}
-            value={rate(channel.returns, channel.orders) + "%"}
-            note={
-              channel.returns + " of " + channel.orders.toLocaleString("en-IN")
-            }
-          />
-        ))}
-      </div>
-      <div className="report-evidence">
-        <h3>Observed in the fixture</h3>
-        <ul>
-          {[listing.counts, ...listing.observed].map((item) => (
-            <li key={item}>{item}</li>
-          ))}
-        </ul>
-        <p className="report-hypothesis">
-          <strong>Working hypothesis</strong> {listing.cause}
-        </p>
-      </div>
-      {wantsAction && (
-        <p>
-          <strong>{listing.action}.</strong> {listing.success}
-        </p>
-      )}
+      <p>{reply.answer}</p>
+      <Tag>{reply.method}</Tag>
+      {reply.findings.map((finding) => (
+        <div className="report-evidence" key={finding.title}>
+          <h3>{finding.title}</h3>
+          <ul>
+            {finding.sources.map((source) => (
+              <li key={source.id}>
+                <Link href={"/pilot#order-" + source.id}>{source.id}</Link> ·{" "}
+                {source.text}
+                {source.grade && <> · QC {source.grade}</>}
+              </li>
+            ))}
+          </ul>
+          <p className="report-hypothesis">
+            <strong>Working hypothesis</strong> {finding.hypothesis}
+          </p>
+        </div>
+      ))}
       <div className="agent-controls">
-        <Link href="/investigations#listing" className="text-button">
-          View investigation <ArrowRight size={15} />
-        </Link>
-        <Link href="/actions#action-listing" className="text-button">
-          Open related action <ArrowRight size={15} />
+        <Link href="/pilot" className="text-button">
+          Review pilot evidence <ArrowRight size={15} />
         </Link>
       </div>
     </>
@@ -180,18 +180,10 @@ export function IntelligenceAgent() {
         >
           <div className="agent-exchanges" aria-live="polite">
             {questions.map((question, index) => (
-              <div key={index}>
+              <div key={active + "-" + index}>
                 <p className="question">{question}</p>
                 <div className="agent-reply">
-                  {question === starterQuestion ||
-                  prompts.includes(question) ||
-                  /compare.*channels|all.channel|highest.*return/i.test(
-                    question,
-                  ) ? (
-                    <ChannelAnswer question={question} />
-                  ) : (
-                    <p>{answerQuestion(question)}</p>
-                  )}
+                  <AgentReply key={question} question={question} />
                 </div>
               </div>
             ))}

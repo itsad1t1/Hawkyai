@@ -10,6 +10,9 @@ from starlette.middleware.base import RequestResponseEndpoint
 from starlette.responses import Response
 
 from .analytics import router as analytics_router
+from .intelligence import router as intelligence_router
+from .pilot import router as pilot_router
+from .simulation import router as simulation_router
 from .workspace import router as workspace_router
 
 
@@ -35,6 +38,9 @@ logger = logging.getLogger(__name__)
 app = FastAPI(title="Breltz Return Intelligence API", version="0.1.0")
 app.include_router(workspace_router)
 app.include_router(analytics_router)
+app.include_router(intelligence_router)
+app.include_router(pilot_router)
+app.include_router(simulation_router)
 
 
 @app.middleware("http")

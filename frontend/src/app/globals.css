@@ -528,6 +528,74 @@ th small {
   padding-left: 20px;
   color: var(--muted);
 }
+
+.pilot-table {
+  margin-block: 12px 18px;
+  overflow-x: auto;
+}
+
+.pilot-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  text-align: left;
+}
+
+.pilot-table :is(th, td) {
+  border-bottom: 1px solid #e9e2db;
+  padding: 10px 12px;
+  vertical-align: top;
+}
+
+.pilot-table thead {
+  color: #63574e;
+  background: #f8f5f1;
+}
+
+.pilot-form,
+.pilot-form fieldset {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+
+.pilot-form fieldset {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+}
+
+.pilot-form label {
+  width: 100%;
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.pilot-form :is(input:not([type="checkbox"]), select, textarea) {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #dfd8cf;
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font-weight: 400;
+}
+
+.pilot-form textarea {
+  font-family: ui-monospace, monospace;
+  resize: vertical;
+}
+
+.pilot-form .pilot-checkbox {
+  display: flex;
+  align-items: center;
+}
+
+.pilot-form input[type="checkbox"] {
+  appearance: auto;
+}
 .report-hypothesis {
   padding-top: 8px;
   border-top: 1px solid var(--line);

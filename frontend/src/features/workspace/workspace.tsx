@@ -15,12 +15,13 @@ import {
   PackageOpen,
   Search,
   Sparkles,
+  Workflow,
   X,
 } from "lucide-react";
 import { sections, type Section } from "./data";
 import { IntelligenceAgent } from "./agent";
-import { Simulation } from "./simulation";
-import { Creatives, Investigations, Actions, Sources } from "./views";
+import { Pilot } from "./pilot";
+import { Investigations, Actions, Sources } from "./views";
 
 import { Tag } from "./primitives";
 
@@ -32,14 +33,14 @@ const icons = {
   investigations: Search,
   actions: ListChecks,
   simulation: FlaskConical,
+  pilot: Workflow,
   sources: Database,
 };
 const views: Partial<Record<Section, ComponentType>> = {
   "intelligence-agent": IntelligenceAgent,
-  creatives: Creatives,
   investigations: Investigations,
   actions: Actions,
-  simulation: Simulation,
+  pilot: Pilot,
   sources: Sources,
 };
 

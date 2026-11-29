@@ -46,7 +46,7 @@ test("clears the workspace session on sign out", async ({ page }) => {
   await expect(page).toHaveURL(/sign-in\?next=%2Foverview/);
 });
 
-test("navigates the eight-page workspace and uses mock controls", async ({
+test("navigates the workspace and retrieves agent evidence", async ({
   page,
 }) => {
   await page.goto("/");
@@ -78,6 +78,7 @@ test("navigates the eight-page workspace and uses mock controls", async ({
     "Investigations",
     "Actions",
     "Simulation",
+    "Pilot analysis",
     "Sources",
   ]) {
     await nav.getByRole("link", { name: label, exact: true }).click();
@@ -98,7 +99,7 @@ test("navigates the eight-page workspace and uses mock controls", async ({
   ).toBeVisible();
   await nav.getByRole("link", { name: "Intelligence Agent" }).click();
   await expect(
-    page.getByRole("heading", { name: /Myntra has the highest/ }),
+    page.getByText(/Myntra has the highest return rate/),
   ).toBeVisible();
   await page.getByRole("button", { name: "New conversation" }).click();
   await page
@@ -106,14 +107,14 @@ test("navigates the eight-page workspace and uses mock controls", async ({
     .fill("How complete is attribution?");
   await page.getByRole("button", { name: "Send" }).click();
   await expect(
-    page.getByText(/Shopify source attribution is 40%/),
+    page.getByText(/source attribution on roughly 40% of Shopify orders/),
   ).toBeVisible();
   await page.reload();
   await page
     .getByRole("button", { name: "How complete is attribution?" })
     .click();
   await expect(
-    page.getByText(/Shopify source attribution is 40%/),
+    page.getByText(/source attribution on roughly 40% of Shopify orders/),
   ).toBeVisible();
 });
 
@@ -182,4 +183,33 @@ test("calculates and resets the reference scenario and loads channel fixtures", 
   await expect(
     page.getByRole("spinbutton", { name: "Delivered orders" }),
   ).toHaveValue("1250");
+});
+
+test("submits pilot records, reviews claims, and routes a delivery exception", async ({
+  page,
+}) => {
+  await page.goto("/pilot");
+  await expect(
+    page
+      .getByRole("table", { name: "Sales channels" })
+      .getByRole("row", { name: /Corporate gifting/ }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Load sample records" }).click();
+  await page.getByRole("button", { name: "Analyze source bundle" }).click();
+  await expect(
+    page.getByText("Submitted source bundle", { exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Check claims" }).click();
+  await expect(
+    page.getByText("Hold for review", { exact: true }),
+  ).toBeVisible();
+  await page.getByLabel("Claimed laptop size").fill("15.6");
+  await page.getByRole("button", { name: "Check claims" }).click();
+  await expect(
+    page.getByText("Spec checks passed", { exact: true }),
+  ).toBeVisible();
+  await page.getByLabel("Order ID").fill("W03");
+  await page.getByLabel("Customer detail").fill("My parcel did not arrive");
+  await page.getByRole("button", { name: "Get return guidance" }).click();
+  await expect(page.getByText("Delivery exception · W03")).toBeVisible();
 });

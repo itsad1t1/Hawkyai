@@ -42,21 +42,23 @@ export function Metric({
 }: {
   label: string;
   value: string;
-  note: string;
+  note?: string;
   tone?: "good" | "alert";
 }) {
   return (
     <Card className="metric">
       <p>{label}</p>
       <strong>{value}</strong>
-      <span className={tone ?? ""}>
-        {tone === "good" ? (
-          <ArrowDownRight size={14} />
-        ) : tone === "alert" ? (
-          <ArrowUpRight size={14} />
-        ) : null}
-        {note}
-      </span>
+      {note && (
+        <span className={tone ?? ""}>
+          {tone === "good" ? (
+            <ArrowDownRight size={14} />
+          ) : tone === "alert" ? (
+            <ArrowUpRight size={14} />
+          ) : null}
+          {note}
+        </span>
+      )}
     </Card>
   );
 }

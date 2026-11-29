@@ -19,6 +19,13 @@ export type OverviewAnalytics = {
   data_mode: "synthetic";
   months: AnalyticsMonth[];
 };
+export type CreativeCounts = {
+  id: string;
+  orders: number;
+  returns: number;
+  gross: number;
+  retained: number;
+};
 type Reason = { name: string; value: number };
 export type ReturnsAnalytics = {
   data_mode: "synthetic";
@@ -72,4 +79,12 @@ export async function getReturnsAnalytics(subject: string) {
   ) {
     return data as ReturnsAnalytics;
   }
+}
+
+export async function getCreativeAnalytics(
+  subject: string,
+): Promise<CreativeCounts[] | undefined> {
+  const data = await fetchAnalytics(subject, "/api/v1/analytics/creatives");
+  if (data && "creatives" in data && Array.isArray(data.creatives))
+    return data.creatives;
 }

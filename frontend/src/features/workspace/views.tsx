@@ -30,6 +30,7 @@ import {
 } from "./data";
 import { Card, Heading, Metric, Table, Tag } from "./primitives";
 import type {
+  CreativeCounts,
   OverviewAnalytics,
   ReturnsAnalytics,
 } from "../../lib/api/analytics";
@@ -422,27 +423,36 @@ export function Returns({ analytics }: { analytics: ReturnsAnalytics }) {
   );
 }
 
-export function Creatives() {
+export function Creatives({ metrics }: { metrics: CreativeCounts[] }) {
   const [sort, setSort] = useState("retained");
   const [selected, setSelected] = useState<string>();
   const creative = creatives.find((item) => item.id === selected);
-  const ordered = [...creatives].sort((a, b) =>
-    sort === "gross"
-      ? b.gross - a.gross
-      : sort === "returns"
-        ? b.returns / b.orders - a.returns / a.orders
-        : b.retained - a.retained,
-  );
+  const ordered = metrics
+    .flatMap((item) => {
+      const metadata = creatives.find(({ id }) => id === item.id);
+      return metadata ? [{ ...metadata, ...item }] : [];
+    })
+    .sort((a, b) =>
+      sort === "gross"
+        ? b.gross - a.gross
+        : sort === "returns"
+          ? b.returns / b.orders - a.returns / a.orders
+          : b.retained - a.retained,
+    );
   return (
     <>
       <Heading
         title="Creatives"
         description="Compare purchase ROAS with the revenue retained after returns."
-        actions={<Tag>40% website attribution</Tag>}
+        actions={
+          <Link className="secondary-button" href="/pilot#creative-check">
+            Check creative claims
+          </Link>
+        }
       />
       <Card
         title="Creative performance"
-        description="Attributed August cohorts only"
+        description="Attributed August cohorts only · 40% website attribution in the dashboard fixture"
       >
         <label className="filters">
           Rank by{" "}
@@ -545,7 +555,11 @@ export function Investigations() {
       <Heading
         title="Investigations"
         description="Review hypotheses, evidence quality, and the next action for each finding."
-        actions={<Tag>Fixture reports</Tag>}
+        actions={
+          <Link className="secondary-button" href="/pilot#return-evidence">
+            Review linked pilot evidence
+          </Link>
+        }
       />
       {findings.map((finding) => (
         <article id={finding.id} className="panel report" key={finding.id}>

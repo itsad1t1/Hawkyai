@@ -31,6 +31,11 @@ PRODUCTS = [
 ]
 COHORTS = [("First purchase", 820, 205), ("Repeat customer", 430, 64)]
 LATEST: Period = "Aug 2026"
+CREATIVE_COHORTS = [
+    ("CR-041", 106, 34, 234600, 78200, 48875),
+    ("CR-052", 80, 23, 165025, 48300, 40250),
+    ("CR-063", 125, 18, 195000, 30000, 50000),
+]
 
 
 def percentage(count: int, orders: int) -> float | None:
@@ -127,6 +132,23 @@ def month_data(period: Period) -> Month:
 @router.get("/overview")
 def overview() -> OverviewResponse:
     return OverviewResponse(months=[month_data(period) for period in MONTHS])
+
+
+@router.get("/analytics/creatives")
+def creative_summary():
+    return {
+        "data_mode": "synthetic",
+        "creatives": [
+            {
+                "id": id_,
+                "orders": orders,
+                "returns": returns,
+                "gross": round(gross / spend, 1),
+                "retained": round((gross - refunds) / spend, 1),
+            }
+            for id_, orders, returns, gross, refunds, spend in CREATIVE_COHORTS
+        ],
+    }
 
 
 @router.get("/analytics/returns")
